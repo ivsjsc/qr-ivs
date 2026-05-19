@@ -3,7 +3,7 @@ import { ShieldCheck, User, Lock, Building2 } from 'lucide-react';
 import { signInWithGoogle } from '../lib/firebase';
 
 interface LoginProps {
-  onLogin: (user: { role: 'admin' | 'enterprise', name: string, id: string }) => void;
+  onLogin?: (user: { role: 'admin' | 'enterprise', name: string, id: string }) => void;
 }
 
 export default function Login({ onLogin }: LoginProps) {
@@ -22,10 +22,10 @@ export default function Login({ onLogin }: LoginProps) {
       // In a real app, you would fetch role/details from Firestore
       const isAdmin = user.email?.includes('admin') || user.email === 'n.bi2993@gmail.com';
       
-      onLogin({ 
-        role: isAdmin ? 'admin' : 'enterprise', 
-        name: user.displayName || 'Khách Hàng', 
-        id: user.uid 
+      onLogin?.({
+        role: isAdmin ? 'admin' : 'enterprise',
+        name: user.displayName || 'Khách Hàng',
+        id: user.uid
       });
     } catch (err: any) {
       setError(err.message || 'Có lỗi xảy ra khi đăng nhập.');
@@ -37,9 +37,9 @@ export default function Login({ onLogin }: LoginProps) {
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (email.includes('admin')) {
-      onLogin({ role: 'admin', name: 'Quản trị viên ACF', id: 'ACF-ADMIN-01' });
+      onLogin?.({ role: 'admin', name: 'Quản trị viên ACF', id: 'ACF-ADMIN-01' });
     } else {
-      onLogin({ role: 'enterprise', name: 'CTY TNHH CÔNG NGHỆ NANO THT', id: 'HT-NANO-001' });
+      onLogin?.({ role: 'enterprise', name: 'CTY TNHH CÔNG NGHỆ NANO THT', id: 'HT-NANO-001' });
     }
   };
 

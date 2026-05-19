@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { acfmartApi, type VendorProfile } from '../lib/acfmartApi';
+import type { User } from 'firebase/auth';
 
 interface UserData {
-  role: 'customer' | 'vendor' | 'admin';
-  shopName?: string;
-  customerName?: string;
+  uid: string;
+  role: 'customer' | 'seller' | 'admin' | 'owner' | 'moderator';
+  name: string;
   email: string;
+  avatar?: string;
+  vendor?: VendorProfile;
 }
 
 export const useUserData = () => {
@@ -16,45 +20,43 @@ export const useUserData = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchUserData = async () => {
+    const unsubscribe = auth.onAuthStateChanged(async (user: User | null) => {
+      if (!user) {
+        setUserData(null);
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
-        const user = auth.currentUser;
-        
-        if (!user) {
-          setUserData(null);
-          return;
+        const userDoc = await getDoc(doc(db, 'users', user.uid));
+        const data = userDoc.data();
+        const role = data?.role ?? 'customer';
+
+        const base: UserData = {
+          uid: user.uid,
+          role,
+          name: data?.name ?? data?.shop_name ?? user.displayName ?? 'Người dùng',
+          email: user.email ?? data?.email ?? '',
+          avatar: data?.avatar ?? data?.shop_logo ?? user.photoURL ?? undefined,
+        };
+
+        if (['seller', 'admin', 'owner', 'moderator'].includes(role)) {
+          try {
+            base.vendor = await acfmartApi.getVendorProfile();
+          } catch {
+            // Seller chưa có vendor doc — bỏ qua
+          }
         }
 
-        // Lấy thông tin từ Firestore
-        const userDoc = await getDoc(doc(db, 'users', user.uid));
-        
-        if (userDoc.exists()) {
-          const data = userDoc.data();
-          setUserData({
-            role: data.role,
-            shopName: data.shopName,
-            customerName: data.customerName,
-            email: user.email || ''
-          });
-        } else {
-          // Trường hợp mới đăng nhập lần đầu
-          setUserData({
-            role: 'customer',
-            email: user.email || ''
-          });
-        }
+        setUserData(base);
+        setError(null);
       } catch (err) {
-        console.error('Lỗi lấy thông tin người dùng:', err);
+        console.error('[useUserData]', err);
         setError('Không thể tải thông tin người dùng');
       } finally {
         setLoading(false);
       }
-    };
-
-    // Theo dõi thay đổi auth state
-    const unsubscribe = auth.onAuthStateChanged(() => {
-      fetchUserData();
     });
 
     return () => unsubscribe();

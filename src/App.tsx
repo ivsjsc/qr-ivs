@@ -30,9 +30,9 @@ const App = () => {
           element={
             auth.currentUser ? (
               userData ? (
-                userData.role === 'admin' ? (
+                userData.role === 'admin' || userData.role === 'owner' ? (
                   <AdminDashboard />
-                ) : userData.role === 'vendor' ? (
+                ) : userData.role === 'seller' || userData.role === 'moderator' ? (
                   <Dashboard />
                 ) : (
                   <CustomerDashboard />
