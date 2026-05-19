@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Hệ Thống IVS QR Guard - Công nghệ Kỹ Thuật Chống Hàng Giả",
+  "description": "Hệ thống xác thực sản phẩm chống hàng giả dựa trên công nghệ mã QR độc bản",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

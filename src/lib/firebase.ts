@@ -27,13 +27,3 @@ export const signInWithGoogle = async () => {
   }
 };
 
-// Đảm bảo đồng bộ session với acfmart.vn
-auth.onAuthStateChanged((user) => {
-  if (user) {
-    console.log('Đăng nhập thành công với tài khoản chung:', user.email);
-    // Tự động chuyển hướng về trang chính sau khi đăng nhập
-    if (window.location.pathname === '/login') {
-      window.location.href = '/';
-    }
-  }
-});

@@ -157,11 +157,9 @@ export const qrGuardQrConfig = functions.https.onRequest(
         // Lấy sản phẩm từ Firestore
         const productRef = db.collection('products').doc(productId);
         const productSnap = await productRef.get();
-
         if (!productSnap.exists) {
           return res.status(404).json({ error: 'Product not found' });
         }
-
         const productData = productSnap.data();
 
         // Kiểm tra ownership: seller chỉ thấy sản phẩm của mình
@@ -169,29 +167,45 @@ export const qrGuardQrConfig = functions.https.onRequest(
           return res.status(403).json({ error: 'Forbidden: product belongs to another seller' });
         }
 
-        // Tính batch limits dựa trên totalStock
+        // Tính toán cấu hình QR theo totalStock
         const totalStock = productData?.totalStock || 0;
-        const batchLimits = {
-          maxPerBatch: Math.min(1000, totalStock),
-          maxTotal: totalStock,
-          recommendedBatchSize: Math.min(500, totalStock),
-        };
+        const recommendedBatchSize = Math.min(500, totalStock);
+        const maxPerBatch = Math.min(1000, totalStock);
+        const maxTotal = totalStock;
 
+        // Trả về cấu hình QR
         res.status(200).json({
           productId: productSnap.id,
           productName: productData?.name,
           shopId: productData?.shopId,
           qrConfig: {
-            baseUrl: productData?.baseUrl || 'https://acfmart.vn',
-            urlTemplate: productData?.urlTemplate,
-            errorCorrection: productData?.errorCorrection || 'M',
-            size: productData?.qrSize || 500,
-            margin: productData?.qrMargin || 10,
+            baseUrl: 'https://qr-ivs.web.app/verify',
+            urlTemplate: `${process.env.PUBLIC_URL || 'https://qr-ivs.web.app/verify'}/{UUID}`,
+            errorCorrection: 'Q', // Quartile (25%) - mức trung bình
+            size: 300, // Kích thước QR code (px)
+            margin: 4, // Lề xung quanh QR code
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            logo: 'https://ivsacademy.edu.vn/logo.png', // Logo doanh nghiệp
+            logoSize: 30, // Kích thước logo (%)
+            logoMargin: 6, // Khoảng cách logo với QR
+            logoCornerRadius: 8, // Bo góc logo (%)
           },
-          stockQuantity: productData?.totalStock,
-          qrBadge: productData?.qrBadge,
-          verificationRules: productData?.verificationRules,
-          batchLimits,
+          stockQuantity: totalStock,
+          qrBadge: 'IVS QR Guard Certified',
+          verificationRules: {
+            oneTimeVerification: true,
+            strictIpChecking: false,
+            locationTracking: false,
+            deviceFingerprinting: true,
+          },
+          batchLimits: {
+            maxPerBatch,
+            maxTotal,
+            recommendedBatchSize,
+          },
+          createdAt: productData?.createdAt?.toDate().toISOString(),
+          updatedAt: new Date().toISOString(),
         });
       } catch (error) {
         console.error('qrGuardQrConfig error:', error);

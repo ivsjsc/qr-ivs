@@ -91,7 +91,7 @@ const BatchQRGenerator = () => {
         printWindow.document.write(`
           <html>
             <head>
-              <title>In Tem QR - ACF Guard</title>
+              <title>In Tem QR - IVS QR Guard</title>
               <style>
                 body { font-family: Arial, sans-serif; margin: 0; padding: 20px; }
                 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }

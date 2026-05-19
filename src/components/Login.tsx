@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ShieldCheck, User, Lock, Building2 } from 'lucide-react';
-import { signInWithGoogle } from '../lib/firebase';
+import { signInWithGoogle, auth, db } from '../lib/firebase';
+import { signInAnonymously } from 'firebase/auth';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 
 interface LoginProps {
   onLogin?: (user: { role: 'admin' | 'enterprise', name: string, id: string }) => void;
@@ -17,16 +19,18 @@ export default function Login({ onLogin }: LoginProps) {
     setError(null);
     try {
       const user = await signInWithGoogle();
-      
-      // Map Firebase user to App user format
-      // In a real app, you would fetch role/details from Firestore
-      const isAdmin = user.email?.includes('admin') || user.email === 'n.bi2993@gmail.com';
-      
-      onLogin?.({
-        role: isAdmin ? 'admin' : 'enterprise',
-        name: user.displayName || 'Khách Hàng',
-        id: user.uid
-      });
+      // Tạo doc Firestore với role mặc định 'seller' nếu chưa có
+      const userRef = doc(db, 'users', user.uid);
+      const snap = await getDoc(userRef);
+      if (!snap.exists() || !snap.data()?.role) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          name: user.displayName || 'Người dùng',
+          email: user.email || '',
+          avatar: user.photoURL || null,
+          role: 'seller',
+        }, { merge: true });
+      }
     } catch (err: any) {
       setError(err.message || 'Có lỗi xảy ra khi đăng nhập.');
     } finally {
@@ -34,12 +38,24 @@ export default function Login({ onLogin }: LoginProps) {
     }
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email.includes('admin')) {
-      onLogin?.({ role: 'admin', name: 'Quản trị viên ACF', id: 'ACF-ADMIN-01' });
-    } else {
-      onLogin?.({ role: 'enterprise', name: 'CTY TNHH CÔNG NGHỆ NANO THT', id: 'HT-NANO-001' });
+    setLoading(true);
+    setError(null);
+    try {
+      const role = email.toLowerCase().includes('admin') ? 'admin' : 'seller';
+      const name = role === 'admin' ? 'Quản trị viên ACF' : 'CTY TNHH CÔNG NGHỆ NANO THT';
+      const { user } = await signInAnonymously(auth);
+      await setDoc(doc(db, 'users', user.uid), {
+        uid: user.uid,
+        name,
+        email,
+        role,
+      }, { merge: true });
+    } catch (err: any) {
+      setError(err.message || 'Đăng nhập demo thất bại.');
+    } finally {
+      setLoading(false);
     }
   };
 

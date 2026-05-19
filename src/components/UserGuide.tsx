@@ -7,7 +7,7 @@ const guideSections = [
     title: 'Giới thiệu hệ thống',
     icon: <BookOpen size={18} />,
     content: [
-      'Hệ thống ACF Guard là giải pháp chống hàng giả dựa trên công nghệ mã QR.',
+      'Hệ thống IVS QR Guard là giải pháp chống hàng giả dựa trên công nghệ mã QR.',
       'Mỗi mã QR chứa thông tin xác thực độc nhất không thể sao chép.',
       'Người tiêu dùng có thể quét mã để xác minh tính xác thực của sản phẩm.'
     ]
@@ -71,13 +71,13 @@ const UserGuide = () => {
   return (
     <div className="max-w-4xl mx-auto p-6">
       <h1 className="text-3xl font-bold text-center mb-8">
-        Hướng dẫn sử dụng Tem QR ACF
+        Hệ Thống IVS QR Guard - Công nghệ Kỹ Thuật Chống Hàng Giả
       </h1>
       
       <div className="prose prose-lg">
         <h2>Giới thiệu</h2>
         <p>
-          Hệ thống Tem QR ACF là giải pháp in nhãn mã QR độc bản cho sản phẩm, tích hợp 
+          Hệ thống IVS QR Guard là giải pháp in nhãn mã QR độc bản cho sản phẩm, tích hợp 
           liền mạch với sàn thương mại điện tử acfmart.vn. Bạn có thể truy cập hệ thống tại:
           <br/>
           <a href="https://qr-ivs.web.app" target="_blank">https://qr-ivs.web.app</a>

@@ -3,7 +3,7 @@ import React from 'react';
 const TechnicalDocumentation = () => {
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <h1 className="text-3xl font-bold text-[#0a192f] mb-6">Tài Liệu Kỹ Thuật & Giải Pháp Toàn Diện</h1>
+      <h1 className="text-3xl font-bold text-[#0a192f] mb-6">Hệ Thống IVS QR Guard - Công nghệ Kỹ Thuật Chống Hàng Giả</h1>
       
       <div className="prose max-w-none">
         <h2 className="text-2xl font-semibold text-[#0a192f]">GIẢI PHÁP CHỐNG HÀNG GIẢ: ỨNG DỤNG CÔNG NGHỆ QR CODE ACF BY IVS</h2>
@@ -284,7 +284,7 @@ generateQRCode('PRODUCT_123', 100)
         </ul>
         
         <h3 className="text-xl font-medium text-[#0a192f] mt-8">5. KẾT LUẬN</h3>
-        <p>QR Code ACF by IVS là giải pháp toàn diện để chống hàng giả với cơ chế bảo mật đa lớp, tuân thủ pháp lý và trải nghiệm người dùng tối ưu. Việc tích hợp API giúp doanh nghiệp dễ dàng tích hợp vào hệ thống hiện có và tận dụng các tính năng mạnh mẽ của nền tảng.</p>
+        <p>IVS QR Guard là giải pháp toàn diện để chống hàng giả với cơ chế bảo mật đa lớp, tuân thủ pháp lý và trải nghiệm người dùng tối ưu. Việc tích hợp API giúp doanh nghiệp dễ dàng tích hợp vào hệ thống hiện có và tận dụng các tính năng mạnh mẽ của nền tảng.</p>
       </div>
       
       <div className="mt-12 text-center text-gray-600 text-sm">

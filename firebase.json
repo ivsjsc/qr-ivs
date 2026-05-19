@@ -32,7 +32,7 @@
       "anonymous": true,
       "emailPassword": true,
       "googleSignIn": {
-        "oAuthBrandDisplayName": "QRCode ACF",
+        "oAuthBrandDisplayName": "IVS QR Guard",
         "supportEmail": "info@trungtamacf.vn"
       }
     }

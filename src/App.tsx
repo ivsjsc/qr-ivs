@@ -22,7 +22,10 @@ const App = () => {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login />} />
+        <Route
+          path="/login"
+          element={auth.currentUser && userData ? <Navigate to="/" replace /> : <Login />}
+        />
         
         {/* Route bảo vệ cho authenticated users */}
         <Route 
