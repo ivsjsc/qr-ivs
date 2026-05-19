@@ -1,0 +1,27 @@
+{
+  "hosting": {
+    "site": "qr-ivs",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-southeast1",
+    "rules": "firestoreqr.rules",
+    "indexes": "firestoreqr.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "QRCode ACF",
+        "supportEmail": "info@trungtamacf.vn"
+      }
+    }
+  }
+}

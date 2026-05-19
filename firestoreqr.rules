@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    function isSignedIn() { return request.auth != null; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function getUserRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+    
+    function isAdmin() { return isSignedIn() && getUserRole(request.auth.uid) == 'admin'; }
+    function isModerator() { return isSignedIn() && getUserRole(request.auth.uid) == 'moderator'; }
+    function isShop() { return isSignedIn() && (getUserRole(request.auth.uid) == 'shop'); }
+    function isCarrier() { return isSignedIn() && getUserRole(request.auth.uid) == 'carrier'; }
+    function isCustomer() { return isSignedIn() && getUserRole(request.auth.uid) == 'customer'; }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || resource == null); // Allow reading own doc or if doc doesn't exist
+      allow create: if isSignedIn() && request.auth.uid == userId 
+        && incoming().keys().hasAll(['email', 'role']) 
+        && incoming().role in ['admin', 'moderator', 'shop', 'customer', 'carrier'];
+      allow update: if isSignedIn() && request.auth.uid == userId 
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role'])
+        && (!('role' in incoming()) || incoming().role in ['admin', 'moderator', 'shop', 'customer', 'carrier']);
+      allow delete: if isAdmin();
+    }
+    
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if (isSignedIn() && isShop() 
+        && incoming().shopId == request.auth.uid 
+        && incoming().status == 'pending'
+        && incoming().keys().hasAll(['name', 'price', 'shopId', 'status', 'createdAt', 'updatedAt', 'origin', 'category'])) || isAdmin();
+      
+      allow update: if isSignedIn() && (
+        (isShop() && existing().shopId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'price', 'image', 'status', 'updatedAt', 'origin', 'category', 'description', 'sku', 'stock', 'productOrigin', 'manufacturerName', 'manufacturerAddress', 'labelCompliance', 'expiryDate', 'batchNumber', 'warrantyPolicy', 'hsCode']) && incoming().status == 'pending') ||
+        (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderationNotes', 'rejectionReason', 'moderatedAt', 'moderatorId']) && incoming().status in ['approved', 'rejected']) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && ((isShop() && existing().shopId == request.auth.uid) || isAdmin());
+    }
+    
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (
+        existing().customerId == request.auth.uid || 
+        existing().shopId == request.auth.uid || 
+        isCarrier() || isModerator() || isAdmin()
+      );
+      
+      allow create: if (isSignedIn() && isCustomer()
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().keys().hasAll(['productId', 'customerId', 'shopId', 'status', 'total', 'createdAt', 'updatedAt'])) || isAdmin();
+        
+      allow update: if isSignedIn() && (
+        (isShop() && existing().shopId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderationNotes', 'rejectionReason', 'moderatedAt', 'moderatorId']) && incoming().status in ['processing', 'shipping'] && existing().status in ['pending', 'processing']) ||
+        (isCarrier() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderationNotes', 'rejectionReason', 'moderatedAt', 'moderatorId']) && incoming().status == 'delivered' && existing().status == 'shipping') ||
+        (isCustomer() && existing().customerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderationNotes', 'rejectionReason', 'moderatedAt', 'moderatorId']) && incoming().status == 'completed' && existing().status == 'delivered') ||
+        isAdmin()
+      );
+    }
+    
+    match /shopProfiles/{shopId} {
+      allow read: if true;
+      allow create: if isSignedIn() && (isShop() && request.auth.uid == shopId || isAdmin())
+        && incoming().keys().hasAll(['shopId', 'updatedAt']);
+      allow update: if isSignedIn() && (isShop() && request.auth.uid == shopId || isAdmin());
+    }
+
+    match /paymentMethods/{paymentMethodId} {
+      allow read: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && incoming().userId == request.auth.uid
+        && incoming().keys().hasAll(['userId', 'type', 'provider', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+        && incoming().type in ['credit_card', 'debit_card', 'bank_account', 'bank_transfer', 'ewallet', 'cod'];
+      allow update: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isDefault', 'isActive', 'verificationStatus', 'updatedAt']);
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /productReviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isCustomer()
+        && incoming().customerId == request.auth.uid
+        && incoming().keys().hasAll(['productId', 'customerId', 'rating', 'comment', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && (
+        (existing().customerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+    }
+
+    match /counterfeitReports/{reportId} {
+      allow read: if isSignedIn() && (
+        existing().reporterId == request.auth.uid || 
+        isModerator() || isAdmin()
+      );
+      allow create: if isSignedIn()
+        && incoming().reporterId == request.auth.uid
+        && incoming().keys().hasAll(['productId', 'reporterId', 'reason', 'description', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && (
+        (existing().reporterId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'updatedAt'])) ||
+        (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+    }
+  }
+}
