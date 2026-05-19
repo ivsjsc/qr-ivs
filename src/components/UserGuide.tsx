@@ -67,110 +67,31 @@ const guideSections = [
   }
 ];
 
-export default function UserGuide() {
-  const [expandedSections, setExpandedSections] = useState<string[]>(['overview']);
-
-  const toggleSection = (id: string) => {
-    if (expandedSections.includes(id)) {
-      setExpandedSections(expandedSections.filter(sectionId => sectionId !== id));
-    } else {
-      setExpandedSections([...expandedSections, id]);
-    }
-  };
-
+const UserGuide = () => {
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto font-sans">
-      <div className="text-center mb-6 sm:mb-8">
-        <h1 className="text-2xl sm:text-3xl font-black text-[#0a192f] uppercase tracking-tight">Hướng Dẫn Sử Dụng</h1>
-        <p className="text-slate-500 mt-2 text-sm sm:text-base">Tài liệu hướng dẫn chi tiết các tính năng của hệ thống ACF Guard</p>
-      </div>
-
-      <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="divide-y divide-slate-100">
-          {guideSections.map((section) => (
-            <div key={section.id} className="border-b border-slate-100">
-              <button
-                className="w-full flex items-center justify-between p-4 sm:p-5 text-left hover:bg-slate-50 transition-colors"
-                onClick={() => toggleSection(section.id)}
-              >
-                <div className="flex items-center">
-                  <div className="mr-3 sm:mr-4 p-2 bg-blue-50 text-blue-600 rounded-lg">
-                    {section.icon}
-                  </div>
-                  <h3 className="font-bold text-slate-800 text-base sm:text-lg">{section.title}</h3>
-                </div>
-                <div className="text-slate-400 ml-2">
-                  {expandedSections.includes(section.id) ? 
-                    <ChevronDown size={20} /> : 
-                    <ChevronRight size={20} />
-                  }
-                </div>
-              </button>
-              
-              {expandedSections.includes(section.id) && (
-                <div className="px-4 sm:px-5 pb-4 sm:pb-5 pl-14 sm:pl-16">
-                  <ul className="space-y-2">
-                    {section.content.map((item, index) => (
-                      <li key={index} className="flex items-start">
-                        <div className="mr-2 mt-1 text-[#da251d]">
-                          <div className="w-1.5 h-1.5 rounded-full bg-[#da251d]"></div>
-                        </div>
-                        <p className="text-slate-600 text-sm sm:text-base">{item}</p>
-                      </li>
-                    ))}
-                  </ul>
-                  
-                  {section.id === 'issuing' && (
-                    <div className="mt-4 p-3 sm:p-4 bg-blue-50 rounded-lg border border-blue-100">
-                      <h4 className="font-bold text-blue-800 text-sm sm:text-base flex items-center">
-                        <ShieldCheck size={16} className="mr-2" /> Lưu ý quan trọng
-                      </h4>
-                      <p className="text-blue-700 text-xs sm:text-sm mt-2">
-                        Mỗi mã QR chỉ được sử dụng cho một sản phẩm duy nhất. Việc sao chép hoặc tái sử dụng mã QR 
-                        là hành vi vi phạm pháp luật và sẽ bị xử lý theo quy định của pháp luật hiện hành.
-                      </p>
-                    </div>
-                  )}
-                  
-                  {section.id === 'verification' && (
-                    <div className="mt-4 p-3 sm:p-4 bg-green-50 rounded-lg border border-green-100">
-                      <h4 className="font-bold text-green-800 text-sm sm:text-base flex items-center">
-                        <ShieldCheck size={16} className="mr-2" /> Mẹo nhận biết hàng thật
-                      </h4>
-                      <ul className="text-green-700 text-xs sm:text-sm mt-2 space-y-1">
-                        <li>• Tem phải dính chắc chắn vào bao bì sản phẩm</li>
-                        <li>• Mã QR phải hiển thị đầy đủ thông tin xác thực</li>
-                        <li>• Kiểm tra logo và tên thương hiệu chính hãng</li>
-                        <li>• Gọi tổng đài nếu phát hiện dấu hiệu bất thường</li>
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="max-w-4xl mx-auto p-6">
+      <h1 className="text-3xl font-bold text-center mb-8">
+        Hướng dẫn sử dụng Tem QR ACF
+      </h1>
       
-      <div className="mt-6 sm:mt-8 bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] rounded-xl sm:rounded-2xl p-5 sm:p-6 text-white">
-        <div className="flex flex-col sm:flex-row items-center">
-          <div className="flex-1 mb-4 sm:mb-0">
-            <h3 className="font-black text-lg sm:text-xl uppercase tracking-wide">Cần hỗ trợ thêm?</h3>
-            <p className="text-blue-200 mt-1 text-sm sm:text-base">
-              Nếu bạn cần hỗ trợ kỹ thuật hoặc có câu hỏi chưa được giải đáp, vui lòng liên hệ tổng đài.
-            </p>
-          </div>
-          <div className="flex items-center">
-            <div className="bg-white/20 p-3 rounded-xl mr-4">
-              <PhoneCall size={24} />
-            </div>
-            <div className="text-right">
-              <p className="text-sm sm:text-base font-bold">Tổng đài hỗ trợ</p>
-              <p className="text-xl sm:text-2xl font-black">1900 066 689</p>
-            </div>
-          </div>
-        </div>
+      <div className="prose prose-lg">
+        <h2>Giới thiệu</h2>
+        <p>
+          Hệ thống Tem QR ACF là giải pháp in nhãn mã QR độc bản cho sản phẩm, tích hợp 
+          liền mạch với sàn thương mại điện tử acfmart.vn. Bạn có thể truy cập hệ thống tại:
+          <br/>
+          <a href="https://qr-ivs.web.app" target="_blank">https://qr-ivs.web.app</a>
+        </p>
+        
+        <h2>Thông tin hỗ trợ</h2>
+        <p>
+          Nếu bạn cần hỗ trợ kỹ thuật, vui lòng liên hệ:
+          <br/>
+          Email: <a href="mailto:support@ivsacademy.edu.vn">support@ivsacademy.edu.vn</a>
+        </p>
       </div>
     </div>
   );
-}
+};
+
+export default UserGuide;

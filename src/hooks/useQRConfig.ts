@@ -1,91 +1,64 @@
-/**
- * useQRConfig.ts - Hook to parse URL params and fetch QR config from acfmart
- * Automatically fills BatchQRGenerator form
- */
-
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { acfmartApi } from '../lib/acfmartApi';
+import { useParams } from 'react-router-dom';
+import { getQRConfig } from '../lib/acfmartApi';
 
-interface QRConfigData {
-  shopId: string;
-  shopName: string;
+// Define types for QR configuration
+interface QRConfig {
   productId: string;
   productName: string;
-  stock: number;
-  serialPrefix: string;
-  isApproved: boolean;
-  error?: string;
+  shopId?: string;
+  qrConfig: {
+    baseUrl: string;
+    urlTemplate: string;
+    errorCorrection: string;
+    size: number;
+    margin: number;
+  };
+  stockQuantity: number;
+  qrBadge?: string;
+  verificationRules?: string[];
 }
 
 interface UseQRConfigReturn {
-  config: QRConfigData | null;
+  config: QRConfig | null;
   loading: boolean;
   error: string | null;
 }
 
-export function useQRConfig(): UseQRConfigReturn {
-  const [searchParams] = useSearchParams();
-  const [config, setConfig] = useState<QRConfigData | null>(null);
-  const [loading, setLoading] = useState(false);
+export const useQRConfig = (): UseQRConfigReturn => {
+  const [config, setConfig] = useState<QRConfig | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { productId, shopId } = useParams<{ productId?: string; shopId?: string }>();
 
   useEffect(() => {
-    const loadConfig = async () => {
-      const shop = searchParams.get('shop');
-      const product = searchParams.get('product');
-
-      // Only load if both params exist
-      if (!shop || !product) {
-        setConfig(null);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
+    const fetchConfig = async () => {
       try {
-        const result = await acfmartApi.verifyProduct(shop, product);
-
-        if (!result.valid) {
-          setError(result.error || 'Sản phẩm hoặc shop không hợp lệ');
-          setConfig(null);
-          return;
+        setLoading(true);
+        setError(null);
+        
+        if (!productId) {
+          throw new Error('Thiếu tham số product trong URL');
         }
-
-        // Check if shop has QR approval
-        if (result.shopApprovalStatus !== 'approved') {
-          setError(
-            `Shop chưa được duyệt QR. Trạng thái: ${result.shopApprovalStatus}`
-          );
-          setConfig(null);
-          return;
+        
+        // Fetch config from acfmart.vn
+        const data = await getQRConfig(productId, shopId);
+        
+        if (!data.success || !data.data) {
+          throw new Error('Dữ liệu cấu hình QR không hợp lệ');
         }
-
-        // Extract config
-        const qrConfig: QRConfigData = {
-          shopId: result.shopId,
-          shopName: result.shopName,
-          productId: result.productId,
-          productName: result.productName,
-          stock: result.stock,
-          serialPrefix: result.qrConfig?.serialPrefix || `${result.shopId}-`,
-          isApproved: true,
-        };
-
-        setConfig(qrConfig);
+        
+        setConfig(data.data);
       } catch (err) {
-        const errorMessage =
-          err instanceof Error ? err.message : 'Lỗi không xác định';
-        setError(`Lỗi tải cấu hình: ${errorMessage}`);
-        setConfig(null);
+        console.error('Lỗi khi lấy cấu hình QR:', err);
+        setError(err instanceof Error ? err.message : 'Không thể kết nối với hệ thống acfmart.vn');
       } finally {
         setLoading(false);
       }
     };
-
-    loadConfig();
-  }, [searchParams]);
+    
+    fetchConfig();
+  }, [productId, shopId]);
 
   return { config, loading, error };
-}
+};

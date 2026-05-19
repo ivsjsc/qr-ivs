@@ -1,29 +1,27 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { getAnalytics } from 'firebase/analytics';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBcg3prMPFHQHwNCi613VuLKUXnXpr7sxs",
-  authDomain: "ecommerce-acf.firebaseapp.com",
-  projectId: "ecommerce-acf",
-  storageBucket: "ecommerce-acf.firebasestorage.app",
-  messagingSenderId: "748453055972",
-  appId: "1:748453055972:web:7cad804bbeae4c24e84bf1",
-  measurementId: "G-N9CEE9XWQE"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-// Initialize Firebase
-export const app = initializeApp(firebaseConfig);
+const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const analytics = getAnalytics(app);
-export const googleProvider = new GoogleAuthProvider();
+export const db = getFirestore(app);
 
-export const signInWithGoogle = async () => {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (error) {
-    console.error("Error signing in with Google", error);
-    throw error;
+// Đảm bảo đồng bộ session với acfmart.vn
+auth.onAuthStateChanged((user) => {
+  if (user) {
+    console.log('Đăng nhập thành công với tài khoản chung:', user.email);
+    // Tự động chuyển hướng về trang chính sau khi đăng nhập
+    if (window.location.pathname === '/login') {
+      window.location.href = '/';
+    }
   }
-};
+});

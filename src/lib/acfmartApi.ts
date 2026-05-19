@@ -177,3 +177,24 @@ export const acfmartApi = {
     }
   },
 };
+
+// API mới cho tích hợp acfmart.vn
+export const getQRConfig = async (productId: string, shopId?: string) => {
+  const ACFMART_API_URL = import.meta.env.VITE_ACFMART_API_URL || 'https://acfmart.vn/api';
+  const response = await fetch(
+    `${ACFMART_API_URL}/products/${productId}/qr-config?${shopId ? `shopId=${shopId}&` : ''}language=vi`,
+    {
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_ACFMART_API_KEY}`,
+        'Content-Type': 'application/json'
+      }
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.message || 'Lỗi khi lấy cấu hình QR');
+  }
+
+  return response.json();
+};
