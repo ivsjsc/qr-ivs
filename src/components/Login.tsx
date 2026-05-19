@@ -1,13 +1,6 @@
 import React, { useState } from 'react';
-<<<<<<< HEAD
-import { ShieldCheck, User, Lock, Building2 } from 'lucide-react';
-import { signInWithGoogle, auth, db } from '../lib/firebase';
-import { signInAnonymously } from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-=======
 import { ShieldCheck, Lock, AtSign, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react';
 import { signInWithGoogle, loginWithEmail, signupWithEmail, resetPassword } from '../lib/firebase';
->>>>>>> 63d36b7352149c30cf81d2a0ec1cef557193af80
 
 type View = 'login' | 'signup' | 'forgot';
 
@@ -56,23 +49,7 @@ export default function Login() {
     setLoading(true);
     setError(null);
     try {
-<<<<<<< HEAD
-      const user = await signInWithGoogle();
-      // Tạo doc Firestore với role mặc định 'seller' nếu chưa có
-      const userRef = doc(db, 'users', user.uid);
-      const snap = await getDoc(userRef);
-      if (!snap.exists() || !snap.data()?.role) {
-        await setDoc(userRef, {
-          uid: user.uid,
-          name: user.displayName || 'Người dùng',
-          email: user.email || '',
-          avatar: user.photoURL || null,
-          role: 'seller',
-        }, { merge: true });
-      }
-=======
       await loginWithEmail(email, password);
->>>>>>> 63d36b7352149c30cf81d2a0ec1cef557193af80
     } catch (err: any) {
       setError(mapFirebaseError(err?.code));
     } finally {
@@ -80,32 +57,11 @@ export default function Login() {
     }
   }
 
-<<<<<<< HEAD
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const role = email.toLowerCase().includes('admin') ? 'admin' : 'seller';
-      const name = role === 'admin' ? 'Quản trị viên ACF' : 'CTY TNHH CÔNG NGHỆ NANO THT';
-      const { user } = await signInAnonymously(auth);
-      await setDoc(doc(db, 'users', user.uid), {
-        uid: user.uid,
-        name,
-        email,
-        role,
-      }, { merge: true });
-    } catch (err: any) {
-      setError(err.message || 'Đăng nhập demo thất bại.');
-    } finally {
-      setLoading(false);
-=======
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     if (password !== confirmPassword) {
       setError('Mật khẩu xác nhận không khớp');
       return;
->>>>>>> 63d36b7352149c30cf81d2a0ec1cef557193af80
     }
     setLoading(true);
     setError(null);

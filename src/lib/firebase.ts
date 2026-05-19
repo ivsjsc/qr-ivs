@@ -37,9 +37,6 @@ export const signupWithEmail = async (email: string, password: string, displayNa
   return cred;
 };
 
-<<<<<<< HEAD
-=======
 export const resetPassword = (email: string) => sendPasswordResetEmail(auth, email);
 
 export const logout = () => signOut(auth);
->>>>>>> 63d36b7352149c30cf81d2a0ec1cef557193af80
