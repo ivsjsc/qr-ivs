@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 - Trang không tồn tại</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #e4e7f1 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      color: #2d3748;
+    }
+    .container {
+      max-width: 600px;
+      width: 100%;
+      text-align: center;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px -15px rgba(0, 0, 0, 0.1);
+      overflow: hidden;
+    }
+    .header {
+      background: linear-gradient(135deg, #e53e3e 0%, #dd6b20 100%);
+      color: white;
+      padding: 40px 20px;
+    }
+    .header h1 {
+      font-size: 3.5rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      letter-spacing: -1px;
+    }
+    .header p {
+      font-size: 1.25rem;
+      opacity: 0.9;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+    .content {
+      padding: 40px;
+    }
+    .content h2 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #2d3748;
+    }
+    .content p {
+      font-size: 1.125rem;
+      line-height: 1.6;
+      margin-bottom: 30px;
+      color: #4a5568;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #2b6cb0;
+      color: white;
+      padding: 12px 32px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1rem;
+      transition: all 0.2s ease;
+      border: none;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: #2c5282;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px -4px rgba(43, 108, 176, 0.3);
+    }
+    .footer {
+      padding: 20px;
+      background: #f7fafc;
+      border-top: 1px solid #e2e8f0;
+      color: #718096;
+      font-size: 0.875rem;
+    }
+    @media (max-width: 640px) {
+      .header h1 { font-size: 2.5rem; }
+      .header p { font-size: 1rem; }
+      .content { padding: 30px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>404</h1>
+      <p>Trang bạn đang tìm kiếm không tồn tại</p>
+    </div>
+    <div class="content">
+      <h2>Oops! Đã xảy ra lỗi</h2>
+      <p>Chúng tôi không thể tìm thấy trang bạn đang yêu cầu. Có thể trang đã bị xóa, đổi tên hoặc chưa được tạo.</p>
+      <a href="/" class="btn">Quay về trang chủ</a>
+    </div>
+    <div class="footer">
+      © 2026 QR Code ACF by IVS — Bảo mật bởi Quỹ Chống Hàng Giả VN
+    </div>
+  </div>
+</body>
+</html>
