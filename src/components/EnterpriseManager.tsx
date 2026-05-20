@@ -1,16 +1,8 @@
 import React, { useState } from 'react';
 import { User, Mail, Phone, Building2, Calendar, ShieldCheck, AlertTriangle, CheckCircle, XCircle, MoreVertical, Search, Plus, Edit, Trash2, Eye, Download, Menu } from 'lucide-react';
 
-const mockEnterprises = [
-  { id: 'ENT-001', name: 'CTY CP DỊCH VỤ THƯƠNG MẠI INTEGRATE VISION SYNERGY', contactPerson: 'Nguyễn Minh Triết', email: 'info@ivsacademy.edu.vn', phone: '079 5555 789', status: 'verified', joinDate: '2025-10-15', totalIssued: 12500, verified: 11850, flagged: 650 },
-  { id: 'ENT-002', name: 'CTY CP SẢN XUẤT SƠN VIỆT', contactPerson: 'Trần Thị B', email: 'contact@sonviet.com', phone: '0902 345 678', status: 'pending', joinDate: '2026-01-22', totalIssued: 8450, verified: 7200, flagged: 1250 },
-  { id: 'ENT-003', name: 'CTY TNHH SX-TM ĐẠI PHÚC', contactPerson: 'Lê Văn C', email: 'sales@daiphuc.co', phone: '0903 456 789', status: 'verified', joinDate: '2025-12-05', totalIssued: 15600, verified: 14950, flagged: 650 },
-  { id: 'ENT-004', name: 'CTY CP BAO BÌ XANH', contactPerson: 'Phạm Thị D', email: 'hello@baobixanh.vn', phone: '0904 567 890', status: 'suspended', joinDate: '2026-02-18', totalIssued: 5400, verified: 3200, flagged: 2200 },
-  { id: 'ENT-005', name: 'CTY TNHH DỊCH VỤ HÀNG HẢI', contactPerson: 'Hoàng Văn E', email: 'info@hanghai.com', phone: '0905 678 901', status: 'verified', joinDate: '2025-11-30', totalIssued: 9200, verified: 8950, flagged: 250 },
-];
-
 export default function EnterpriseManager() {
-  const [enterprises] = useState(mockEnterprises);
+  const [enterprises, setEnterprises] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
