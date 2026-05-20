@@ -40,7 +40,7 @@ const App = () => {
     return <Login />;
   }
 
-  const isSeller = userData.role === 'seller' || userData.role === 'moderator';
+  const isSeller = userData.role === 'seller' || userData.role === 'vendor' || userData.role === 'moderator';
   const isAdmin  = userData.role === 'admin'  || userData.role === 'owner';
 
   return (
@@ -49,10 +49,10 @@ const App = () => {
       <header className="bg-[#0a192f] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-[#da251d] rounded-full flex items-center justify-center shrink-0">
-            <span className="text-[10px] font-black">ACF</span>
+            <span className="text-[10px] font-black">IVS</span>
           </div>
           <span className="font-semibold text-sm hidden sm:block truncate max-w-xs">
-            {isAdmin ? 'Quản trị viên' : isSeller ? 'Đối tác' : 'Khách hàng'} — {userData.name}
+            {isAdmin ? 'Quản trị viên' : isSeller ? (userData.role === 'vendor' ? 'Shop' : 'Đối tác') : 'Khách hàng'} — {userData.name}
           </span>
         </div>
         <button
