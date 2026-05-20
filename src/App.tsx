@@ -184,8 +184,6 @@ const App = () => {
         {isSeller && sellerTab === 'label'     && <LabelCreator />}
         {isSeller && sellerTab === 'batch'     && <BatchQRGenerator />}
         {isSeller && sellerTab === 'printer'   && <PrinterSettings />}
-        {isSeller && sellerTab === 'guide'     && <UserGuide />}
-        {isSeller && sellerTab === 'about'     && <About />}
         {!isAdmin && !isSeller && <CustomerDashboard />}
       </main>
     </div>

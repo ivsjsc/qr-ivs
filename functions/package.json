@@ -1,8 +1,9 @@
 {
-  "name": "functions",
+  "name": "ivs-qr-verified-functions",
+  "description": "Firebase Functions for IVS QR Verified system",
   "scripts": {
-    "build": "tsc",
-    "serve": "npm run build && firebase emulators:start --only functions",
+    "build": "echo 'No build step required'",
+    "serve": "firebase emulators:start --only functions",
     "shell": "firebase functions:shell",
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
@@ -11,18 +12,13 @@
   "engines": {
     "node": "20"
   },
-  "main": "lib/index.js",
-  "types": "lib/index.d.ts",
+  "main": "index.js",
   "dependencies": {
-    "cors": "^2.8.5",
-    "firebase-admin": "^12.4.0",
-    "firebase-functions": "^4.9.0"
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
   },
   "devDependencies": {
-    "@types/cors": "^2.8.17",
-    "@types/express": "^4.17.21",
-    "@types/node": "^20.16.11",
-    "typescript": "^5.8.2"
+    "firebase-functions-test": "^3.0.0"
   },
   "private": true
 }
