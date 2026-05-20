@@ -349,6 +349,20 @@ export default function Login() {
           <ShieldCheck size={12} />
           <span>Bảo mật bởi Firebase Auth &mdash; cùng tài khoản acfmart.vn</span>
         </div>
+
+        {/* Nút xem thử không cần đăng nhập */}
+        <button
+          type="button"
+          onClick={() => {
+            // Tạo user guest tạm thời hoặc chuyển sang chế độ demo
+            // Ở đây ta có thể gọi một hàm loginGuest từ firebase
+            // Hoặc đơn giản là set một state global để bypass auth
+            window.location.href = '/?guest=true';
+          }}
+          className="mt-4 w-full py-2.5 px-4 border-2 border-dashed border-slate-300 text-[12px] font-bold rounded-xl text-slate-600 bg-slate-50 hover:bg-slate-100 hover:border-[#da251d] hover:text-[#da251d] active:scale-98 transition-all uppercase tracking-wider"
+        >
+          👁 Xem thử chức năng (không cần đăng nhập)
+        </button>
       </div>
     </div>
   );
