@@ -11,17 +11,9 @@ import {
 } from 'recharts';
 import { Printer, ShieldAlert, FileText, BadgeCheck, PhoneCall, AlertTriangle } from 'lucide-react';
 
-const mockData = [
-  { name: 'T2', printed: 15400, scanned: 8400 },
-  { name: 'T3', printed: 12000, scanned: 9398 },
-  { name: 'T4', printed: 18000, scanned: 12800 },
-  { name: 'T5', printed: 22780, scanned: 15908 },
-  { name: 'T6', printed: 19890, scanned: 18800 },
-  { name: 'T7', printed: 25390, scanned: 21800 },
-  { name: 'CN', printed: 28490, scanned: 24300 },
-];
-
 export default function Dashboard({ userStr }: { userStr?: string }) {
+  const [chartData] = React.useState([]);
+  
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto font-sans">
       <div>
@@ -84,7 +76,7 @@ export default function Dashboard({ userStr }: { userStr?: string }) {
           <h2 className="text-[13px] sm:text-[15px] font-bold text-[#0a192f] mb-4 sm:mb-6 uppercase tracking-wider border-b border-slate-100 pb-3 sm:pb-4">Thống Kê Phát Hành & Truy Xuất Chuyên Biệt (Tuần)</h2>
           <div className="h-[250px] sm:h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={mockData} margin={{ top: 5, right: 30, left: 10, bottom: 5 }}>
+              <LineChart data={chartData} margin={{ top: 5, right: 30, left: 10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10, fontWeight: 500 }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10 }} dx={-10} tickFormatter={(val) => `${val/1000}k`} />

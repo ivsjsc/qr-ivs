@@ -8,15 +8,19 @@ import CustomerDashboard from './components/CustomerDashboard';
 import LabelCreator from './components/LabelCreator';
 import PrinterSettings from './components/PrinterSettings';
 import BatchQRGenerator from './components/BatchQRGenerator';
-import { LogOut, LayoutDashboard, QrCode, Printer, Layers } from 'lucide-react';
+import UserGuide from './components/UserGuide';
+import About from './components/About';
+import { LogOut, LayoutDashboard, QrCode, Printer, Layers, Info, BookOpen } from 'lucide-react';
 
-type SellerTab = 'dashboard' | 'label' | 'batch' | 'printer';
+type SellerTab = 'dashboard' | 'label' | 'batch' | 'printer' | 'guide' | 'about';
 
 const SELLER_TABS: { key: SellerTab; label: string; icon: React.ElementType }[] = [
   { key: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
   { key: 'label',     label: 'Tạo tem QR',    icon: QrCode },
   { key: 'batch',     label: 'In hàng loạt',  icon: Layers },
-  { key: 'printer',   label: 'Máy in',         icon: Printer },
+  { key: 'printer',   label: 'Máy in',        icon: Printer },
+  { key: 'guide',     label: 'Hướng dẫn',     icon: BookOpen },
+  { key: 'about',     label: 'Giới thiệu',    icon: Info },
 ];
 
 const App = () => {
@@ -88,11 +92,4 @@ const App = () => {
         {isSeller && sellerTab === 'dashboard' && <Dashboard />}
         {isSeller && sellerTab === 'label'     && <LabelCreator />}
         {isSeller && sellerTab === 'batch'     && <BatchQRGenerator />}
-        {isSeller && sellerTab === 'printer'   && <PrinterSettings />}
-        {!isAdmin && !isSeller && <CustomerDashboard />}
-      </main>
-    </div>
-  );
-};
-
-export default App;
+        {isSeller && sellerTab === 'printer'   && <Print
