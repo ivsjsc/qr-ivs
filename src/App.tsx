@@ -8,15 +8,19 @@ import CustomerDashboard from './components/CustomerDashboard';
 import LabelCreator from './components/LabelCreator';
 import PrinterSettings from './components/PrinterSettings';
 import BatchQRGenerator from './components/BatchQRGenerator';
-import { LogOut, LayoutDashboard, QrCode, Printer, Layers } from 'lucide-react';
+import About from './components/About';
+import UserGuide from './components/UserGuide';
+import { LogOut, LayoutDashboard, QrCode, Printer, Package, BookOpen, Info, Home, ShieldCheck } from 'lucide-react';
 
-type SellerTab = 'dashboard' | 'label' | 'batch' | 'printer';
+type SellerTab = 'dashboard' | 'label' | 'batch' | 'printer' | 'about' | 'guide';
 
 const SELLER_TABS: { key: SellerTab; label: string; icon: React.ElementType }[] = [
   { key: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-  { key: 'label',     label: 'Tạo tem QR',    icon: QrCode },
-  { key: 'batch',     label: 'In hàng loạt',  icon: Layers },
-  { key: 'printer',   label: 'Máy in',         icon: Printer },
+  { key: 'label',     label: 'Tạo tem QR', icon: QrCode },
+  { key: 'batch',     label: 'In hàng loạt', icon: Package },
+  { key: 'printer',   label: 'Máy in', icon: Printer },
+  { key: 'about',     label: 'Giới thiệu', icon: Info },
+  { key: 'guide',     label: 'Hướng dẫn', icon: BookOpen },
 ];
 
 const App = () => {
@@ -36,7 +40,7 @@ const App = () => {
     return <Login />;
   }
 
-  const isSeller = userData.role === 'seller' || userData.role === 'moderator';
+  const isSeller = userData.role === 'seller' || userData.role === 'vendor' || userData.role === 'moderator';
   const isAdmin  = userData.role === 'admin'  || userData.role === 'owner';
 
   return (
@@ -45,10 +49,10 @@ const App = () => {
       <header className="bg-[#0a192f] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-[#da251d] rounded-full flex items-center justify-center shrink-0">
-            <span className="text-[10px] font-black">ACF</span>
+            <span className="text-[10px] font-black">IVS</span>
           </div>
           <span className="font-semibold text-sm hidden sm:block truncate max-w-xs">
-            {isAdmin ? 'Quản trị viên' : isSeller ? 'Đối tác' : 'Khách hàng'} — {userData.name}
+            {isAdmin ? 'Quản trị viên' : isSeller ? (userData.role === 'vendor' ? 'Shop' : 'Đối tác') : 'Khách hàng'} — {userData.name}
           </span>
         </div>
         <button
@@ -89,6 +93,8 @@ const App = () => {
         {isSeller && sellerTab === 'label'     && <LabelCreator />}
         {isSeller && sellerTab === 'batch'     && <BatchQRGenerator />}
         {isSeller && sellerTab === 'printer'   && <PrinterSettings />}
+        {isSeller && sellerTab === 'about'     && <About />}
+        {isSeller && sellerTab === 'guide'     && <UserGuide />}
         {!isAdmin && !isSeller && <CustomerDashboard />}
       </main>
     </div>
