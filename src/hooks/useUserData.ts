@@ -7,7 +7,7 @@ import type { User } from 'firebase/auth';
 
 interface UserData {
   uid: string;
-  role: 'customer' | 'seller' | 'admin' | 'owner' | 'moderator';
+  role: 'customer' | 'seller' | 'vendor' | 'admin' | 'owner' | 'moderator';
   name: string;
   email: string;
   avatar?: string;
@@ -41,7 +41,7 @@ export const useUserData = () => {
           avatar: data?.avatar ?? data?.shop_logo ?? user.photoURL ?? undefined,
         };
 
-        if (['seller', 'admin', 'owner', 'moderator'].includes(role)) {
+        if (['seller', 'vendor', 'admin', 'owner', 'moderator'].includes(role)) {
           try {
             base.vendor = await acfmartApi.getVendorProfile();
           } catch {
