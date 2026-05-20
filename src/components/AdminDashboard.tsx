@@ -2,34 +2,14 @@ import React, { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { ShieldCheck, Users, FileText, AlertTriangle, TrendingUp, Package, PhoneCall, Building2, Search, Filter, Download, Calendar } from 'lucide-react';
 
-// Mock data
-const enterpriseData = [
-  { id: 'E001', name: 'CTY TNHH NANO THT', code: 'HT-NANO', verified: 450, flagged: 2, status: 'active', lastActive: '2026-05-12' },
-  { id: 'E002', name: 'CTY CP SƠN VIỆT NAM', code: 'SV-VN', verified: 320, flagged: 5, status: 'active', lastActive: '2026-05-11' },
-  { id: 'E003', name: 'CTY TNHH SX TM DV ĐẠI PHÚC', code: 'DP-CORP', verified: 680, flagged: 1, status: 'active', lastActive: '2026-05-10' },
-  { id: 'E004', name: 'CTY CP BÌNH MINH XANH', code: 'BMX-GREEN', verified: 210, flagged: 8, status: 'review', lastActive: '2026-05-09' },
-  { id: 'E005', name: 'CTY TNHH CÔNG NGHỆ CAO CẤP', code: 'HTECH', verified: 540, flagged: 3, status: 'active', lastActive: '2026-05-08' },
-];
-
-const monthlyData = [
-  { month: 'Tháng 1', issued: 1200, verified: 980, flagged: 15 },
-  { month: 'Tháng 2', issued: 1900, verified: 1500, flagged: 22 },
-  { month: 'Tháng 3', issued: 2500, verified: 2100, flagged: 18 },
-  { month: 'Tháng 4', issued: 3200, verified: 2800, flagged: 30 },
-  { month: 'Tháng 5', issued: 4100, verified: 3500, flagged: 25 },
-];
-
-const pieData = [
-  { name: 'Hoạt động', value: 85 },
-  { name: 'Cần xem xét', value: 10 },
-  { name: 'Ngừng hoạt động', value: 5 },
-];
-
-const COLORS = ['#10B981', '#F59E0B', '#EF4444'];
-
 export default function AdminDashboard() {
   const [dateRange, setDateRange] = useState('month');
   const [searchTerm, setSearchTerm] = useState('');
+  const [enterpriseData, setEnterpriseData] = useState([]);
+  const [monthlyData, setMonthlyData] = useState([]);
+  const [pieData, setPieData] = useState([]);
+  
+  const COLORS = ['#10B981', '#F59E0B', '#EF4444'];
 
   const filteredEnterprises = enterpriseData.filter(enterprise =>
     enterprise.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
