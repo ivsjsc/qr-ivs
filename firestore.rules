@@ -1,0 +1,1602 @@
+rules_version = '2';
+service cloud.firestore {
+
+  // ════════════════════════════════════════════════════════════════════
+  // SECTION 1 · AUTH & ROLE HELPERS
+  // ════════════════════════════════════════════════════════════════════
+  // Roles can come from EITHER:
+  //   1) Custom claims set via Firebase Admin SDK (fast, no extra read)
+  //   2) /users/{uid}.role document field (fallback for users provisioned
+  //      via Firestore directly without Cloud Function side-effects)
+  // We prefer custom claim; if absent we read the user doc. Document reads
+  // billed against the rules quota are cached per request.
+
+  function authedUid() {
+    return request.auth.uid;
+  }
+
+  function claimRole() {
+    return request.auth.token.role;
+  }
+
+  function docRole(db) {
+    return get(/databases/$(db)/documents/users/$(authedUid())).data.role;
+  }
+
+  // Role checks are case-insensitive so legacy docs persisted as "Owner",
+  // "ADMIN", etc. still satisfy the rule. Custom claims set via Admin SDK
+  // are normally lowercase, but tolerate variants for safety.
+  function hasClaim(role) {
+    return request.auth != null &&
+      claimRole() is string &&
+      claimRole().lower() == role;
+  }
+
+  function hasDocRole(db, role) {
+    return request.auth != null &&
+      exists(/databases/$(db)/documents/users/$(authedUid())) &&
+      docRole(db) is string &&
+      docRole(db).lower() == role;
+  }
+
+  function isAdmin(db) {
+    return hasClaim('owner') || hasClaim('admin') ||
+      hasDocRole(db, 'owner') || hasDocRole(db, 'admin');
+  }
+
+  function isOwner(db) {
+    return hasClaim('owner') || hasDocRole(db, 'owner');
+  }
+
+  function isModerator(db) {
+    return hasClaim('owner') || hasClaim('admin') || hasClaim('moderator') ||
+      hasDocRole(db, 'owner') || hasDocRole(db, 'admin') || hasDocRole(db, 'moderator');
+  }
+
+  function isOwnerProfileUpdate(userId) {
+    return request.auth.uid == userId &&
+      !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'role',
+        'disabled'
+      ]);
+  }
+
+  // Role guards below treat "owner" case-insensitively so legacy docs with
+  // mixed case still protect Owner records from admin-level mutations.
+  function roleValue(data) {
+    return data.role is string ? data.role.lower() : '';
+  }
+
+  function isAdminUserUpdate(db) {
+    return isAdmin(db) &&
+      roleValue(resource.data) != 'owner' &&
+      roleValue(request.resource.data) != 'owner';
+  }
+
+  function changedOnly(fields) {
+    return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+  }
+
+  function unchangedAll(fields) {
+    return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // SECTION 2 · GENERIC OWNERSHIP & DIFF HELPERS
+  // ════════════════════════════════════════════════════════════════════
+  // These wrap the most-repeated ownership patterns so policy intent reads
+  // declaratively (`ownsField('userId')` instead of inline equality).
+  //
+  //   ownsField(field)         → existing doc's `field` matches caller's uid.
+  //                              Use on update/delete to assert the caller
+  //                              owns the document being mutated.
+  //   incomingOwnsField(field) → incoming doc's `field` matches caller's uid.
+  //                              Use on create to assert the new doc names
+  //                              the caller as owner.
+  //   keepsField(field)        → incoming doc keeps the same value for
+  //                              `field` (immutable on update).
+  //   isParticipant(field)     → caller's uid is in resource list `field`
+  //                              (conversations, group threads, etc.).
+  //   publicRead()             → marker for collections intentionally
+  //                              world-readable. Use only where docs are
+  //                              guaranteed PII-free.
+
+  function ownsField(field) {
+    return request.auth != null && resource.data[field] == request.auth.uid;
+  }
+
+  function incomingOwnsField(field) {
+    return request.auth != null && request.resource.data[field] == request.auth.uid;
+  }
+
+  function keepsField(field) {
+    return request.resource.data[field] == resource.data[field];
+  }
+
+  function isParticipant(field) {
+    return request.auth != null && request.auth.uid in resource.data[field];
+  }
+
+  function publicRead() {
+    return true;
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // SECTION 3 · DOMAIN VALIDATORS
+  // ════════════════════════════════════════════════════════════════════
+  // Schema + transition validators grouped by domain. Each helper
+  // returns a single boolean expression so rule blocks below stay flat
+  // and read like a policy list rather than nested boolean trees.
+
+  // ─── Vendor profile ──────────────────────────────────────────────────
+  function isVendorOwnerProfileUpdate() {
+    return resource.data.firebase_uid == request.auth.uid &&
+      resource.data.status == 'active' &&
+      request.resource.data.firebase_uid == resource.data.firebase_uid &&
+      request.resource.data.status == resource.data.status &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'shop_name',
+        'shop_slug',
+        'shop_logo',
+        'shop_banner',
+        'description',
+        'owner_name',
+        'owner_email',
+        'owner_phone',
+        'pickup_address',
+        'bank_name',
+        'bank_account_number',
+        'bank_account_holder',
+        'updated_at'
+      ]);
+  }
+
+  // ─── Order creation (customer) ───────────────────────────────────────
+  function isValidInitialOrder() {
+    return request.resource.data.keys().hasOnly([
+        'code',
+        'parentCode',
+        'customerId',
+        'customerEmail',
+        'customerName',
+        'customerPhone',
+        'shopId',
+        'shopName',
+        'status',
+        'paymentStatus',
+        'paymentMethod',
+        'shippingMethod',
+        'shippingFee',
+        'codFee',
+        'subtotal',
+        'total',
+        'items',
+        'shippingAddress',
+        'customerNote',
+        'trackingNumber',
+        'timeline',
+        'created_at',
+        'updated_at'
+      ]) &&
+      request.resource.data.keys().hasAll([
+        'code',
+        'parentCode',
+        'customerId',
+        'customerName',
+        'customerPhone',
+        'shopId',
+        'shopName',
+        'status',
+        'paymentStatus',
+        'paymentMethod',
+        'shippingMethod',
+        'shippingFee',
+        'codFee',
+        'subtotal',
+        'items',
+        'shippingAddress',
+        'timeline',
+        'total',
+        'created_at',
+        'updated_at'
+      ]) &&
+      request.resource.data.code is string &&
+      request.resource.data.parentCode is string &&
+      request.resource.data.customerId == request.auth.uid &&
+      optionalString(request.resource.data.customerEmail, 180) &&
+      nonEmptyString(request.resource.data.customerName, 180) &&
+      nonEmptyString(request.resource.data.customerPhone, 60) &&
+      request.resource.data.shopId is string &&
+      request.resource.data.shopName is string &&
+      request.resource.data.paymentMethod is string &&
+      request.resource.data.shippingMethod is string &&
+      nonNegativeNumber(request.resource.data.shippingFee) &&
+      nonNegativeNumber(request.resource.data.codFee) &&
+      nonNegativeNumber(request.resource.data.subtotal) &&
+      request.resource.data.items is list &&
+      request.resource.data.items.size() > 0 &&
+      request.resource.data.items.size() <= 100 &&
+      request.resource.data.shippingAddress is map &&
+      optionalString(request.resource.data.customerNote, 1000) &&
+      optionalString(request.resource.data.trackingNumber, 120) &&
+      request.resource.data.timeline is list &&
+      request.resource.data.timeline.size() > 0 &&
+      request.resource.data.timeline.size() <= 20 &&
+      nonNegativeNumber(request.resource.data.total) &&
+      request.resource.data.total <= 100000000 &&
+      request.resource.data.created_at is timestamp &&
+      request.resource.data.updated_at is timestamp &&
+      (
+        (request.resource.data.paymentStatus == 'pending' &&
+          request.resource.data.paymentMethod != 'cod' &&
+          request.resource.data.status == 'payment_pending') ||
+        (request.resource.data.paymentStatus == 'cod' &&
+          request.resource.data.paymentMethod == 'cod' &&
+          request.resource.data.status == 'awaiting_confirm')
+      );
+  }
+
+  function isAuth() {
+    return request.auth != null;
+  }
+
+  // ─── Social feed (community posts + comments) ────────────────────────
+  function isValidSocialPostCreate() {
+    return isAuth() &&
+      request.resource.data.authorId == request.auth.uid &&
+      request.resource.data.authorProfileType in ['user', 'shop'] &&
+      request.resource.data.authorProfileId is string &&
+      request.resource.data.authorProfileId.size() > 0 &&
+      request.resource.data.type in ['status', 'question', 'product_share'] &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 5000 &&
+      request.resource.data.authorName is string &&
+      (!('authorBadgeLabel' in request.resource.data) ||
+        request.resource.data.authorBadgeLabel == null ||
+        request.resource.data.authorBadgeLabel is string) &&
+      request.resource.data.likeCount == 0 &&
+      request.resource.data.commentCount == 0 &&
+      request.resource.data.shareCount == 0 &&
+      request.resource.data.likedBy is list &&
+      request.resource.data.likedBy.size() == 0 &&
+      (
+        (request.resource.data.type == 'product_share' &&
+          isValidSocialProductSnapshot()) ||
+        (request.resource.data.type != 'product_share' &&
+          request.resource.data.product == null)
+      );
+  }
+
+  function isValidSocialProductSnapshot() {
+    return request.resource.data.product is map &&
+      request.resource.data.product.keys().hasOnly([
+        'id',
+        'handle',
+        'title',
+        'image',
+        'price',
+        'shopName'
+      ]) &&
+      request.resource.data.product.id is string &&
+      request.resource.data.product.id.size() > 0 &&
+      request.resource.data.product.handle is string &&
+      request.resource.data.product.handle.size() > 0 &&
+      request.resource.data.product.title is string &&
+      request.resource.data.product.title.size() > 0 &&
+      request.resource.data.product.title.size() <= 200 &&
+      request.resource.data.product.price is number &&
+      request.resource.data.product.price >= 0;
+  }
+
+  function isSocialPostAuthorUpdate() {
+    return isAuth() &&
+      resource.data.authorId == request.auth.uid &&
+      request.resource.data.authorId == resource.data.authorId &&
+      request.resource.data.type == resource.data.type &&
+      changedOnly(['content', 'updated_at']) &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 5000;
+  }
+
+  function isSocialPostLikeUpdate() {
+    return isAuth() &&
+      changedOnly(['likedBy', 'likeCount', 'updated_at']) &&
+      request.resource.data.likedBy is list &&
+      request.resource.data.likeCount is number &&
+      request.resource.data.likeCount >= 0 &&
+      request.resource.data.likeCount == request.resource.data.likedBy.size() &&
+      (
+        (!resource.data.likedBy.hasAll([request.auth.uid]) &&
+          request.resource.data.likedBy.hasAll([request.auth.uid]) &&
+          request.resource.data.likedBy.size() == resource.data.likedBy.size() + 1 &&
+          request.resource.data.likeCount == resource.data.likeCount + 1) ||
+        (resource.data.likedBy.hasAll([request.auth.uid]) &&
+          !request.resource.data.likedBy.hasAll([request.auth.uid]) &&
+          request.resource.data.likedBy.size() == resource.data.likedBy.size() - 1 &&
+          request.resource.data.likeCount == resource.data.likeCount - 1)
+      );
+  }
+
+  function isSocialPostShareUpdate() {
+    return isAuth() &&
+      changedOnly(['shareCount', 'updated_at']) &&
+      request.resource.data.shareCount is number &&
+      request.resource.data.shareCount == request.resource.data.shareCount + 1;
+  }
+
+  function isSocialPostCommentCounterUpdate() {
+    return isAuth() &&
+      changedOnly(['commentCount', 'updated_at']) &&
+      request.resource.data.commentCount is number &&
+      request.resource.data.commentCount == resource.data.commentCount + 1;
+  }
+
+  function isValidSocialCommentCreate(postId) {
+    return isAuth() &&
+      request.resource.data.postId == postId &&
+      request.resource.data.authorId == request.auth.uid &&
+      request.resource.data.authorProfileType in ['user', 'shop'] &&
+      request.resource.data.authorProfileId is string &&
+      request.resource.data.authorProfileId.size() > 0 &&
+      request.resource.data.authorName is string &&
+      (!('authorBadgeLabel' in request.resource.data) ||
+        request.resource.data.authorBadgeLabel == null ||
+        request.resource.data.authorBadgeLabel is string) &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 2000;
+  }
+
+  function isSocialCommentAuthorUpdate() {
+    return isAuth() &&
+      resource.data.authorId == request.auth.uid &&
+      changedOnly(['content', 'updated_at']) &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 2000;
+  }
+
+  // ─── Conversations / direct chat ─────────────────────────────────────
+  function isValidConversationCreate() {
+    return isAuth() &&
+      request.resource.data.type in ['direct', 'shop', 'support', 'aivy'] &&
+      request.resource.data.participants is list &&
+      request.resource.data.participants.size() >= 2 &&
+      request.resource.data.participants.size() <= 10 &&
+      request.auth.uid in request.resource.data.participants &&
+      request.resource.data.partyName is string &&
+      request.resource.data.partyName.size() > 0 &&
+      request.resource.data.partyName.size() <= 120 &&
+      (!('blockedBy' in request.resource.data) ||
+        request.resource.data.blockedBy is list);
+  }
+
+  function isConversationParticipant(db, convoId) {
+    return isAuth() &&
+      exists(/databases/$(db)/documents/conversations/$(convoId)) &&
+      request.auth.uid in get(/databases/$(db)/documents/conversations/$(convoId)).data.participants;
+  }
+
+  function isValidMessageCreate(db, convoId) {
+    return isConversationParticipant(db, convoId) &&
+      (
+        !('blockedBy' in get(/databases/$(db)/documents/conversations/$(convoId)).data) ||
+        get(/databases/$(db)/documents/conversations/$(convoId)).data.blockedBy.size() == 0
+      ) &&
+      request.resource.data.senderId == request.auth.uid &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 4000;
+  }
+
+  // ─── Public profile mirrors (no PII) ─────────────────────────────────
+  function isValidPublicProfile(data) {
+    return data.keys().hasOnly([
+        'displayName',
+        'avatar',
+        'role',
+        'isVerified',
+        'hasApprovedShop',
+        'shopId',
+        'bio',
+        'origin',
+        'publicAddress',
+        'joinedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.displayName is string &&
+      data.displayName.size() > 0 &&
+      data.displayName.size() <= 120 &&
+      optionalString(data.avatar, 1000) &&
+      data.role in ['customer', 'seller', 'carrier', 'moderator', 'admin', 'owner'] &&
+      data.isVerified is bool &&
+      data.hasApprovedShop is bool &&
+      optionalString(data.shopId, 160) &&
+      optionalString(data.bio, 1000) &&
+      optionalString(data.origin, 200) &&
+      optionalString(data.publicAddress, 300);
+  }
+
+  function isValidPublicShopProfile(data) {
+    return data.ownerUid is string &&
+      data.shopName is string &&
+      data.shopName.size() > 0 &&
+      data.shopName.size() <= 160 &&
+      data.status in ['pending', 'active', 'suspended', 'rejected'] &&
+      data.kycLevel in ['none', 'basic', 'verified', 'premium'] &&
+      optionalString(data.shopLogo, 1000) &&
+      optionalString(data.shopBanner, 1000) &&
+      optionalString(data.description, 4000);
+  }
+
+  // ─── Support tickets ─────────────────────────────────────────────────
+  function isValidSupportTicketCreate(data) {
+    return isAuth() &&
+      data.userId == request.auth.uid &&
+      data.subject is string &&
+      data.subject.size() > 0 &&
+      data.subject.size() <= 180 &&
+      data.status == 'pending' &&
+      data.category in ['general', 'order', 'payment', 'product', 'account', 'guide'] &&
+      data.priority in ['low', 'medium', 'high'];
+  }
+
+  function isSupportTicketOwner(db, ticketId) {
+    return isAuth() &&
+      exists(/databases/$(db)/documents/supportTickets/$(ticketId)) &&
+      get(/databases/$(db)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid;
+  }
+
+  function isValidSupportMessageCreate(db, ticketId) {
+    return isAuth() &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 4000 &&
+      (
+        (
+          isSupportTicketOwner(db, ticketId) &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderRole == 'user'
+        ) ||
+        (
+          isModerator(db) &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderRole == 'admin'
+        )
+      );
+  }
+
+  // ─── Audit logs (append-only) ────────────────────────────────────────
+  function isValidAuditLogCreate() {
+    return isAuth() &&
+      request.resource.data.keys().hasOnly([
+        'action',
+        'actor_id',
+        'actor_email',
+        'actor_role',
+        'target_type',
+        'target_id',
+        'details',
+        'ip_address',
+        'user_agent',
+        'created_at'
+      ]) &&
+      request.resource.data.keys().hasAll([
+        'action',
+        'actor_id',
+        'actor_role',
+        'target_type',
+        'target_id',
+        'details',
+        'created_at'
+      ]) &&
+      request.resource.data.actor_id == request.auth.uid &&
+      request.resource.data.action in [
+        'vendor_register',
+        'vendor_approve',
+        'vendor_reject',
+        'vendor_suspend',
+        'product_create',
+        'product_update',
+        'product_delete',
+        'product_submit',
+        'product_approve',
+        'product_reject',
+        'order_status_change',
+        'document_upload',
+        'login',
+        'logout',
+        'role_change',
+        'report_submit',
+        'report_resolve',
+        'review_submit',
+        'review_approve',
+        'review_reject',
+        'settings_change',
+        'voucher_create',
+        'voucher_update',
+        'voucher_delete',
+        'support_reply',
+        'support_status_update'
+      ] &&
+      request.resource.data.actor_role is string &&
+      request.resource.data.actor_role.size() <= 60 &&
+      optionalString(request.resource.data.actor_email, 180) &&
+      request.resource.data.target_type is string &&
+      request.resource.data.target_type.size() > 0 &&
+      request.resource.data.target_type.size() <= 80 &&
+      request.resource.data.target_id is string &&
+      request.resource.data.target_id.size() > 0 &&
+      request.resource.data.target_id.size() <= 180 &&
+      request.resource.data.details is map &&
+      optionalString(request.resource.data.ip_address, 80) &&
+      optionalString(request.resource.data.user_agent, 500) &&
+      request.resource.data.created_at is timestamp;
+  }
+
+  // ─── Notifications ───────────────────────────────────────────────────
+  function isNotificationOwnerReadUpdate() {
+    return isAuth() &&
+      resource.data.user_id == request.auth.uid &&
+      request.resource.data.user_id == resource.data.user_id &&
+      changedOnly(['read', 'read_at']) &&
+      request.resource.data.read is bool;
+  }
+
+  // ─── Payment methods ─────────────────────────────────────────────────
+  function isPaymentMethodOwnerCreate() {
+    return isAuth() &&
+      request.resource.data.userId == request.auth.uid;
+  }
+
+  function isPaymentMethodOwnerUpdate() {
+    return isAuth() &&
+      resource.data.userId == request.auth.uid &&
+      request.resource.data.userId == resource.data.userId;
+  }
+
+  // ─── Shop profiles (display-only mirror) ─────────────────────────────
+  function isValidShopDisplayConfig(config) {
+    return config is map &&
+      config.keys().hasOnly([
+        'layout',
+        'moduleOrder',
+        'enabledModules',
+        'pinnedProductIds'
+      ]) &&
+      config.layout in ['grid', 'carousel'] &&
+      config.moduleOrder is list &&
+      config.moduleOrder.size() <= 20 &&
+      config.enabledModules is list &&
+      config.enabledModules.size() <= 20 &&
+      config.pinnedProductIds is list &&
+      config.pinnedProductIds.size() <= 12;
+  }
+
+  function isValidShopProfile(data, shopId) {
+    return data.keys().hasOnly([
+        'shopId',
+        'vendorId',
+        'shopName',
+        'shopSlug',
+        'logoUrl',
+        'bannerUrl',
+        'displayConfig',
+        'affiliateCommissionBps',
+        'updatedAt',
+        'createdAt'
+      ]) &&
+      data.shopId == shopId &&
+      data.vendorId is string &&
+      data.vendorId.size() > 0 &&
+      data.vendorId.size() <= 180 &&
+      data.shopName is string &&
+      data.shopName.size() > 0 &&
+      data.shopName.size() <= 160 &&
+      data.shopSlug is string &&
+      data.shopSlug.size() <= 180 &&
+      optionalString(data.logoUrl, 1000) &&
+      optionalString(data.bannerUrl, 1000) &&
+      isValidShopDisplayConfig(data.displayConfig) &&
+      data.affiliateCommissionBps is number &&
+      data.affiliateCommissionBps >= 0 &&
+      data.affiliateCommissionBps <= 10000;
+  }
+
+  // ─── Product reviews ─────────────────────────────────────────────────
+  function isProductReviewerUpdate() {
+    return isAuth() &&
+      resource.data.userId == request.auth.uid &&
+      request.resource.data.userId == resource.data.userId &&
+      request.resource.data.shopId == resource.data.shopId &&
+      request.resource.data.productId == resource.data.productId &&
+      request.resource.data.status == resource.data.status &&
+      changedOnly([
+        'visibility',
+        'comment',
+        'photos',
+        'tags',
+        'anonymous',
+        'updatedAt'
+      ]) &&
+      request.resource.data.visibility in ['public', 'private'] &&
+      optionalString(request.resource.data.comment, 2000) &&
+      request.resource.data.photos is list &&
+      request.resource.data.photos.size() <= 6 &&
+      request.resource.data.tags is list &&
+      request.resource.data.tags.size() <= 20 &&
+      request.resource.data.anonymous is bool;
+  }
+
+  function isProductReviewModeratorUpdate(db) {
+    return isModerator(db) &&
+      request.resource.data.userId == resource.data.userId &&
+      request.resource.data.shopId == resource.data.shopId &&
+      request.resource.data.productId == resource.data.productId &&
+      changedOnly([
+        'status',
+        'approvedAt',
+        'approvedBy',
+        'rejectedReason',
+        'updatedAt'
+      ]) &&
+      request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+      optionalString(request.resource.data.rejectedReason, 1000);
+  }
+
+  // ─── Products (seller content updates) ───────────────────────────────
+  function isSellerProductUpdate() {
+    return isAuth() &&
+      resource.data.shopId == request.auth.uid &&
+      request.resource.data.shopId == resource.data.shopId &&
+      request.resource.data.status in ['draft', 'pending', 'archived'] &&
+      unchangedAll([
+        'vendorId',
+        'totalSold',
+        'rating',
+        'reviewCount',
+        'views',
+        'approvedAt',
+        'approvedBy',
+        'acfVerified',
+        'created_at'
+      ]) &&
+      changedOnly([
+        'shopName',
+        'shopSlug',
+        'title',
+        'handle',
+        'description',
+        'brand',
+        'category',
+        'thumbnail',
+        'images',
+        'basePrice',
+        'variants',
+        'promotion',
+        'totalStock',
+        'weightGrams',
+        'dimensions',
+        'status',
+        'rejectedReason',
+        'submittedAt',
+        'acfVerifyStatus',
+        'metaDescription',
+        'metadata',
+        'updated_at'
+      ]) &&
+      request.resource.data.title is string &&
+      request.resource.data.title.size() > 0 &&
+      request.resource.data.title.size() <= 200 &&
+      request.resource.data.basePrice is number &&
+      request.resource.data.basePrice > 0 &&
+      request.resource.data.images is list &&
+      request.resource.data.images.size() <= 12;
+  }
+
+  function isSellerDraftProductDelete() {
+    return isAuth() &&
+      resource.data.shopId == request.auth.uid &&
+      resource.data.status == 'draft';
+  }
+
+  // ─── User-path ownership helpers ─────────────────────────────────────
+  function isUserOwner(userId) {
+    return isAuth() && request.auth.uid == userId;
+  }
+
+  function isExistingUserOwner(db, userId) {
+    return isUserOwner(userId) &&
+      exists(/databases/$(db)/documents/users/$(userId));
+  }
+
+  // ─── Generic predicates (used by validators below) ───────────────────
+  function nonEmptyString(value, maxSize) {
+    return value is string &&
+      value.size() > 0 &&
+      value.size() <= maxSize;
+  }
+
+  function optionalString(value, maxSize) {
+    return value == null ||
+      (value is string && value.size() <= maxSize);
+  }
+
+  // ─── Privacy settings ────────────────────────────────────────────────
+  function isValidPrivacySettings(data, userId) {
+    return data.keys().hasOnly([
+        'user_id',
+        'public_reviews',
+        'aivy_personalization',
+        'analytics_cookies',
+        'marketing_cookies',
+        'marketing_messages',
+        'profiling_opt_out',
+        'cross_border_sharing',
+        'policy_version',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'user_id',
+        'public_reviews',
+        'aivy_personalization',
+        'analytics_cookies',
+        'marketing_cookies',
+        'marketing_messages',
+        'profiling_opt_out',
+        'cross_border_sharing',
+        'policy_version',
+        'updated_at'
+      ]) &&
+      data.user_id == userId &&
+      data.public_reviews is bool &&
+      data.aivy_personalization is bool &&
+      data.analytics_cookies is bool &&
+      data.marketing_cookies is bool &&
+      data.marketing_messages is bool &&
+      data.profiling_opt_out is bool &&
+      data.cross_border_sharing is bool &&
+      nonEmptyString(data.policy_version, 40) &&
+      (!('created_at' in data) || data.created_at is timestamp) &&
+      data.updated_at is timestamp;
+  }
+
+  // ─── Aivy assistant history ──────────────────────────────────────────
+  function isValidAivyHistory(data, userId) {
+    return data.keys().hasOnly([
+        'user_id',
+        'messages',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'user_id',
+        'messages',
+        'updated_at'
+      ]) &&
+      data.user_id == userId &&
+      data.messages is list &&
+      data.messages.size() <= 10 &&
+      data.updated_at is timestamp;
+  }
+
+  // ─── Data subject rights (GDPR / NDPR) ───────────────────────────────
+  function isValidDataRightsRequest(data, userId) {
+    return data.keys().hasOnly([
+        'user_id',
+        'type',
+        'status',
+        'description',
+        'contact_email',
+        'policy_version',
+        'source',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'user_id',
+        'type',
+        'status',
+        'description',
+        'contact_email',
+        'policy_version',
+        'source',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.user_id == userId &&
+      data.type in [
+        'access',
+        'rectification',
+        'erasure',
+        'portability',
+        'restriction',
+        'objection',
+        'withdraw_consent'
+      ] &&
+      data.status == 'pending' &&
+      optionalString(data.description, 2000) &&
+      optionalString(data.contact_email, 180) &&
+      nonEmptyString(data.policy_version, 40) &&
+      data.source == 'account_privacy_settings' &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+  }
+
+  function isValidDataRightsRequestAdminUpdate(data, oldData, userId) {
+    return data.keys().hasOnly([
+        'user_id',
+        'type',
+        'status',
+        'description',
+        'contact_email',
+        'policy_version',
+        'source',
+        'admin_note',
+        'created_at',
+        'updated_at',
+        'processed_at'
+      ]) &&
+      data.keys().hasAll([
+        'user_id',
+        'type',
+        'status',
+        'description',
+        'contact_email',
+        'policy_version',
+        'source',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.diff(oldData).affectedKeys().hasOnly([
+        'status',
+        'admin_note',
+        'updated_at',
+        'processed_at'
+      ]) &&
+      data.user_id == userId &&
+      data.user_id == oldData.user_id &&
+      data.type == oldData.type &&
+      data.description == oldData.description &&
+      data.contact_email == oldData.contact_email &&
+      data.policy_version == oldData.policy_version &&
+      data.source == oldData.source &&
+      data.created_at == oldData.created_at &&
+      data.status in ['pending', 'reviewing', 'completed', 'rejected', 'cancelled'] &&
+      optionalString(data.admin_note, 2000) &&
+      data.updated_at is timestamp &&
+      (!('processed_at' in data) ||
+        data.processed_at == null ||
+        data.processed_at is timestamp);
+  }
+
+  function nonNegativeNumber(value) {
+    return value is number && value >= 0;
+  }
+
+  // ─── User addresses ──────────────────────────────────────────────────
+  function isValidUserAddress(data) {
+    return data.keys().hasOnly([
+        'label',
+        'name',
+        'phone',
+        'address',
+        'ward',
+        'district',
+        'city',
+        'isDefault',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'label',
+        'name',
+        'phone',
+        'address',
+        'ward',
+        'district',
+        'city',
+        'isDefault'
+      ]) &&
+      data.label in ['home', 'office', 'other'] &&
+      nonEmptyString(data.name, 120) &&
+      data.phone is string &&
+      data.phone.matches('^[0-9+()\\-\\s]{8,20}$') &&
+      nonEmptyString(data.address, 240) &&
+      optionalString(data.ward, 120) &&
+      optionalString(data.district, 120) &&
+      optionalString(data.city, 120) &&
+      data.isDefault is bool &&
+      (!('created_at' in data) || data.created_at is timestamp) &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  // ─── Loyalty (points + redeem ledger) ────────────────────────────────
+  function isValidLoyaltyState(data, userId) {
+    return data.keys().hasOnly([
+        'customer_id',
+        'balance',
+        'total_earned',
+        'total_redeemed',
+        'total_expired',
+        'lifetime_spend',
+        'tier',
+        'tier_anniversary',
+        'last_transaction_id',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'customer_id',
+        'balance',
+        'total_earned',
+        'total_redeemed',
+        'total_expired',
+        'lifetime_spend',
+        'tier'
+      ]) &&
+      data.customer_id == userId &&
+      nonNegativeNumber(data.balance) &&
+      nonNegativeNumber(data.total_earned) &&
+      nonNegativeNumber(data.total_redeemed) &&
+      nonNegativeNumber(data.total_expired) &&
+      nonNegativeNumber(data.lifetime_spend) &&
+      data.tier in ['silver', 'gold', 'platinum', 'diamond'] &&
+      optionalString(data.last_transaction_id, 180) &&
+      (!('tier_anniversary' in data) ||
+        data.tier_anniversary == null ||
+        data.tier_anniversary is timestamp) &&
+      (!('created_at' in data) || data.created_at is timestamp) &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  function isOwnerLoyaltyRedeemState(db, userId) {
+    return isUserOwner(userId) &&
+      isValidLoyaltyState(request.resource.data, userId) &&
+      isValidLoyaltyState(resource.data, userId) &&
+      request.resource.data.balance <= resource.data.balance &&
+      request.resource.data.total_redeemed >= resource.data.total_redeemed &&
+      request.resource.data.total_earned == resource.data.total_earned &&
+      request.resource.data.total_expired == resource.data.total_expired &&
+      request.resource.data.lifetime_spend == resource.data.lifetime_spend &&
+      request.resource.data.tier == resource.data.tier &&
+      hasMatchingLoyaltyRedeemTransactionAfter(db, userId);
+  }
+
+  function hasMatchingLoyaltyRedeemTransactionAfter(db, userId) {
+    return request.resource.data.last_transaction_id is string &&
+      existsAfter(/databases/$(db)/documents/users/$(userId)/loyaltyTransactions/$(request.resource.data.last_transaction_id)) &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/loyaltyTransactions/$(request.resource.data.last_transaction_id)).data.type == 'redeem' &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/loyaltyTransactions/$(request.resource.data.last_transaction_id)).data.points ==
+        request.resource.data.balance - resource.data.balance;
+  }
+
+  function isValidLoyaltyRedeemTransaction(data) {
+    return data.keys().hasOnly([
+        'type',
+        'points',
+        'description',
+        'reference_type',
+        'reference_id',
+        'voucher_code',
+        'voucher_value',
+        'expires_at',
+        'expired_at',
+        'idempotency_key',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'type',
+        'points',
+        'description',
+        'reference_type',
+        'reference_id',
+        'created_at'
+      ]) &&
+      data.type == 'redeem' &&
+      data.points is number &&
+      data.points < 0 &&
+      data.points >= -1000000 &&
+      nonEmptyString(data.description, 240) &&
+      data.reference_type in ['voucher', 'freeship', 'cashback'] &&
+      nonEmptyString(data.reference_id, 120) &&
+      optionalString(data.voucher_code, 80) &&
+      (!('voucher_value' in data) || data.voucher_value == null || nonNegativeNumber(data.voucher_value)) &&
+      (!('expires_at' in data) || data.expires_at == null || data.expires_at is timestamp) &&
+      (!('expired_at' in data) || data.expired_at == null || data.expired_at is timestamp) &&
+      optionalString(data.idempotency_key, 180) &&
+      data.created_at is timestamp &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  function hasLoyaltyRedeemStateAfter(db, userId) {
+    return exists(/databases/$(db)/documents/users/$(userId)/loyaltyState/current) &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/loyaltyState/current).data.balance ==
+        get(/databases/$(db)/documents/users/$(userId)/loyaltyState/current).data.balance +
+        request.resource.data.points &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/loyaltyState/current).data.total_redeemed ==
+        get(/databases/$(db)/documents/users/$(userId)/loyaltyState/current).data.total_redeemed -
+        request.resource.data.points;
+  }
+
+  // ─── Wallet (balance + topup/withdraw ledger) ────────────────────────
+  function isValidWalletState(data, userId) {
+    return data.keys().hasOnly([
+        'customer_id',
+        'balance',
+        'locked_balance',
+        'total_claimed',
+        'total_withdrawn',
+        'last_transaction_id',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'customer_id',
+        'balance',
+        'locked_balance',
+        'total_claimed',
+        'total_withdrawn'
+      ]) &&
+      data.customer_id == userId &&
+      nonNegativeNumber(data.balance) &&
+      nonNegativeNumber(data.locked_balance) &&
+      nonNegativeNumber(data.total_claimed) &&
+      nonNegativeNumber(data.total_withdrawn) &&
+      optionalString(data.last_transaction_id, 180) &&
+      (!('created_at' in data) || data.created_at is timestamp) &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  function isOwnerWalletInitialState(userId) {
+    return isUserOwner(userId) &&
+      isValidWalletState(request.resource.data, userId) &&
+      request.resource.data.balance == 0 &&
+      request.resource.data.locked_balance == 0 &&
+      request.resource.data.total_claimed == 0 &&
+      request.resource.data.total_withdrawn == 0;
+  }
+
+  function isOwnerWalletWithdrawState(db, userId) {
+    return isUserOwner(userId) &&
+      isValidWalletState(request.resource.data, userId) &&
+      isValidWalletState(resource.data, userId) &&
+      request.resource.data.balance <= resource.data.balance &&
+      request.resource.data.locked_balance >= resource.data.locked_balance &&
+      request.resource.data.balance + request.resource.data.locked_balance ==
+        resource.data.balance + resource.data.locked_balance &&
+      request.resource.data.total_claimed == resource.data.total_claimed &&
+      request.resource.data.total_withdrawn >= resource.data.total_withdrawn &&
+      hasMatchingWalletWithdrawTransactionAfter(db, userId);
+  }
+
+  function hasMatchingWalletWithdrawTransactionAfter(db, userId) {
+    return request.resource.data.last_transaction_id is string &&
+      existsAfter(/databases/$(db)/documents/users/$(userId)/walletTransactions/$(request.resource.data.last_transaction_id)) &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/walletTransactions/$(request.resource.data.last_transaction_id)).data.type == 'withdraw' &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/walletTransactions/$(request.resource.data.last_transaction_id)).data.amount ==
+        request.resource.data.balance - resource.data.balance;
+  }
+
+  function isValidOwnerWalletTransaction(data) {
+    return data.keys().hasOnly([
+        'type',
+        'amount',
+        'balance',
+        'description',
+        'status',
+        'method',
+        'reference_type',
+        'reference_id',
+        'idempotency_key',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'type',
+        'amount',
+        'balance',
+        'description',
+        'status',
+        'method',
+        'created_at'
+      ]) &&
+      nonNegativeNumber(data.balance) &&
+      nonEmptyString(data.description, 240) &&
+      data.status == 'pending' &&
+      data.created_at is timestamp &&
+      optionalString(data.reference_type, 80) &&
+      optionalString(data.reference_id, 180) &&
+      optionalString(data.idempotency_key, 180) &&
+      (!('updated_at' in data) || data.updated_at is timestamp) &&
+      (
+        (data.type == 'topup' &&
+          data.amount is number &&
+          data.amount >= 10000 &&
+          data.amount <= 50000000 &&
+          data.method in ['momo', 'zalopay', 'vnpay', 'bank']) ||
+        (data.type == 'withdraw' &&
+          data.amount is number &&
+          data.amount <= -10000 &&
+          data.amount >= -50000000 &&
+          data.method in ['bank', 'momo', 'zalopay'])
+      );
+  }
+
+  function isOwnerWalletTopupTransaction(data) {
+    return data.type == 'topup' &&
+      data.amount is number &&
+      data.amount >= 10000;
+  }
+
+  function hasWalletTopupStateSnapshot(db, userId) {
+    return (
+      exists(/databases/$(db)/documents/users/$(userId)/walletState/current) &&
+      request.resource.data.balance ==
+        get(/databases/$(db)/documents/users/$(userId)/walletState/current).data.balance
+    ) || (
+      !exists(/databases/$(db)/documents/users/$(userId)/walletState/current) &&
+      request.resource.data.balance == 0
+    );
+  }
+
+  function isOwnerWalletWithdrawTransaction(data) {
+    return data.type == 'withdraw' &&
+      data.amount is number &&
+      data.amount <= -10000;
+  }
+
+  function hasWalletWithdrawStateAfter(db, userId) {
+    return exists(/databases/$(db)/documents/users/$(userId)/walletState/current) &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/walletState/current).data.balance ==
+        get(/databases/$(db)/documents/users/$(userId)/walletState/current).data.balance +
+        request.resource.data.amount &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/walletState/current).data.locked_balance ==
+        get(/databases/$(db)/documents/users/$(userId)/walletState/current).data.locked_balance -
+        request.resource.data.amount &&
+      getAfter(/databases/$(db)/documents/users/$(userId)/walletState/current).data.total_withdrawn ==
+        get(/databases/$(db)/documents/users/$(userId)/walletState/current).data.total_withdrawn -
+        request.resource.data.amount;
+  }
+
+
+  // ─── Affiliate program ───────────────────────────────────────────────
+  function isValidAffiliateProfile(data, userId) {
+    return data.keys().hasOnly([
+        'customer_id',
+        'display_name',
+        'status',
+        'tier',
+        'default_commission_bps',
+        'total_clicks',
+        'total_conversions',
+        'lifetime_commission',
+        'pending_commission',
+        'paid_commission',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'customer_id',
+        'status',
+        'tier',
+        'default_commission_bps'
+      ]) &&
+      data.customer_id == userId &&
+      optionalString(data.display_name, 120) &&
+      data.status in ['pending', 'active', 'suspended'] &&
+      data.tier in ['bronze', 'silver', 'gold', 'platinum', 'diamond'] &&
+      data.default_commission_bps is number &&
+      data.default_commission_bps >= 0 &&
+      data.default_commission_bps <= 10000 &&
+      (!('total_clicks' in data) || nonNegativeNumber(data.total_clicks)) &&
+      (!('total_conversions' in data) || nonNegativeNumber(data.total_conversions)) &&
+      (!('lifetime_commission' in data) || nonNegativeNumber(data.lifetime_commission)) &&
+      (!('pending_commission' in data) || nonNegativeNumber(data.pending_commission)) &&
+      (!('paid_commission' in data) || nonNegativeNumber(data.paid_commission)) &&
+      (!('created_at' in data) || data.created_at is timestamp) &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  function isValidAffiliateLink(data, userId) {
+    return data.keys().hasOnly([
+        'affiliate_id',
+        'customer_id',
+        'short_code',
+        'title',
+        'target_url',
+        'target_type',
+        'target_id',
+        'product_image',
+        'product_price',
+        'commission_bps',
+        'status',
+        'clicks',
+        'unique_clicks',
+        'conversions',
+        'total_commission',
+        'last_click_at',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'affiliate_id',
+        'customer_id',
+        'short_code',
+        'target_url',
+        'target_type',
+        'status',
+        'clicks',
+        'unique_clicks',
+        'conversions',
+        'total_commission',
+        'created_at'
+      ]) &&
+      data.affiliate_id == userId &&
+      data.customer_id == userId &&
+      nonEmptyString(data.short_code, 80) &&
+      optionalString(data.title, 180) &&
+      data.target_url is string &&
+      data.target_url.size() <= 1000 &&
+      (data.target_url.matches('^https://.*') || data.target_url.matches('^http://.*')) &&
+      data.target_type in ['product', 'shop', 'category', 'campaign', 'home'] &&
+      optionalString(data.target_id, 180) &&
+      (!('product_image' in data) ||
+        data.product_image == null ||
+        (data.product_image is string && data.product_image.size() <= 1000)) &&
+      (!('product_price' in data) ||
+        data.product_price == null ||
+        (data.product_price is number && data.product_price >= 0)) &&
+      (data.commission_bps == null ||
+        (data.commission_bps is number &&
+          data.commission_bps >= 0 &&
+          data.commission_bps <= 10000)) &&
+      data.status in ['active', 'paused', 'pending', 'expired'] &&
+      data.clicks == 0 &&
+      data.unique_clicks == 0 &&
+      data.conversions == 0 &&
+      data.total_commission == 0 &&
+      (data.last_click_at == null || data.last_click_at is timestamp) &&
+      data.created_at is timestamp &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+  }
+
+  // ─── Returns / refunds ───────────────────────────────────────────────
+  function isValidReturnRequestCreate(db, data) {
+    return data.keys().hasOnly([
+        'orderId',
+        'orderCode',
+        'customerId',
+        'customerEmail',
+        'shopId',
+        'shopName',
+        'items',
+        'reason',
+        'reasonLabel',
+        'refundMethod',
+        'refundAmount',
+        'description',
+        'photos',
+        'status',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasAll([
+        'orderId',
+        'orderCode',
+        'customerId',
+        'shopId',
+        'items',
+        'reason',
+        'reasonLabel',
+        'refundMethod',
+        'refundAmount',
+        'photos',
+        'status',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.orderId is string &&
+      data.orderCode is string &&
+      data.customerId == request.auth.uid &&
+      optionalString(data.customerEmail, 180) &&
+      data.shopId is string &&
+      optionalString(data.shopName, 180) &&
+      data.items is list &&
+      data.items.size() > 0 &&
+      data.items.size() <= 100 &&
+      nonEmptyString(data.reason, 80) &&
+      nonEmptyString(data.reasonLabel, 180) &&
+      data.refundMethod in ['wallet', 'bank', 'exchange'] &&
+      nonNegativeNumber(data.refundAmount) &&
+      data.refundAmount > 0 &&
+      data.refundAmount <= 100000000 &&
+      optionalString(data.description, 4000) &&
+      data.photos is list &&
+      data.photos.size() <= 6 &&
+      data.status == 'pending' &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp &&
+      exists(/databases/$(db)/documents/orders/$(data.orderId)) &&
+      get(/databases/$(db)/documents/orders/$(data.orderId)).data.customerId == request.auth.uid &&
+      get(/databases/$(db)/documents/orders/$(data.orderId)).data.shopId == data.shopId &&
+      get(/databases/$(db)/documents/orders/$(data.orderId)).data.total >= data.refundAmount &&
+      get(/databases/$(db)/documents/orders/$(data.orderId)).data.status in ['shipping', 'delivered', 'completed'];
+  }
+
+  // ─── Voucher validators ──────────────────────────────────────────────
+  function isValidVoucherCreate() {
+    return isAuth() &&
+      incomingOwnsField('shopId') &&
+      request.resource.data.code is string &&
+      request.resource.data.code.size() > 0 &&
+      request.resource.data.code.size() <= 32 &&
+      request.resource.data.title is string &&
+      request.resource.data.title.size() > 0 &&
+      request.resource.data.title.size() <= 200 &&
+      request.resource.data.discountType in ['percent', 'fixed', 'shipping'] &&
+      request.resource.data.value is number &&
+      request.resource.data.value > 0 &&
+      request.resource.data.minOrderValue is number &&
+      request.resource.data.minOrderValue >= 0 &&
+      request.resource.data.usageLimit is number &&
+      request.resource.data.usageLimit >= 0 &&
+      request.resource.data.usedCount == 0 &&
+      request.resource.data.isActive is bool;
+  }
+
+  function isSellerVoucherUpdate() {
+    return isAuth() &&
+      ownsField('shopId') &&
+      keepsField('shopId') &&
+      keepsField('code') &&
+      keepsField('usedCount') &&
+      keepsField('createdAt');
+  }
+
+  // ─── Live stream validators ──────────────────────────────────────────
+  // Stream metadata is server-controlled for Cloudflare-issued fields;
+  // viewer counters allow incremental +/-1 only and peakViewers is
+  // monotonic. Aggregations beyond +/-1 must go through Cloud Functions.
+
+  function isValidStreamCreate() {
+    return isAuth() &&
+      incomingOwnsField('vendor_id') &&
+      request.resource.data.status == 'scheduled' &&
+      request.resource.data.title is string &&
+      request.resource.data.title.size() > 0 &&
+      request.resource.data.title.size() <= 200 &&
+      !request.resource.data.keys().hasAny([
+        'cloudflare_playback_uid',
+        'cloudflare_provisioned_at',
+        'verified_origin',
+        'actual_start_at',
+        'ended_at',
+        'hls_url'
+      ]);
+  }
+
+  function isStreamOwnerMetadataUpdate() {
+    return ownsField('vendor_id') &&
+      changedOnly([
+        'title',
+        'description',
+        'thumbnail_url',
+        'category',
+        'scheduled_start_at',
+        'firestore_room_id',
+        'updated_at'
+      ]);
+  }
+
+  function isStreamViewerCounterUpdate() {
+    return isAuth() &&
+      changedOnly(['viewerCount', 'peakViewers']) &&
+      request.resource.data.viewerCount is number &&
+      request.resource.data.viewerCount >= 0 &&
+      request.resource.data.peakViewers is number &&
+      request.resource.data.peakViewers >= 0 &&
+      request.resource.data.peakViewers >= request.resource.data.viewerCount &&
+      request.resource.data.viewerCount >= resource.data.viewerCount - 1 &&
+      request.resource.data.viewerCount <= resource.data.viewerCount + 1 &&
+      request.resource.data.peakViewers >= resource.data.peakViewers;
+  }
+
+  function isStreamOwner(db, streamId) {
+    return isAuth() &&
+      exists(/databases/$(db)/documents/streams/$(streamId)) &&
+      get(/databases/$(db)/documents/streams/$(streamId)).data.vendor_id == request.auth.uid;
+  }
+
+  function isValidStreamChatCreate() {
+    return isAuth() &&
+      incomingOwnsField('senderId') &&
+      request.resource.data.content is string &&
+      request.resource.data.content.size() > 0 &&
+      request.resource.data.content.size() <= 500 &&
+      (!('senderName' in request.resource.data) ||
+        request.resource.data.senderName is string &&
+        request.resource.data.senderName.size() <= 120);
+  }
+
+  // ─── Counterfeit / chat report validators ────────────────────────────
+  function isValidCounterfeitReportCreate() {
+    return isAuth() &&
+      incomingOwnsField('reporterId') &&
+      request.resource.data.productId is string &&
+      request.resource.data.productId.size() > 0 &&
+      request.resource.data.productId.size() <= 180 &&
+      request.resource.data.description is string &&
+      request.resource.data.description.size() > 0 &&
+      request.resource.data.description.size() <= 4000 &&
+      (!('status' in request.resource.data) ||
+        request.resource.data.status == 'pending');
+  }
+
+  function isValidChatReportCreate() {
+    return isAuth() &&
+      incomingOwnsField('reporterId') &&
+      request.resource.data.conversationId is string &&
+      request.resource.data.conversationId.size() > 0 &&
+      request.resource.data.reportedUserId is string &&
+      request.resource.data.reportedUserId.size() > 0 &&
+      request.resource.data.reason is string &&
+      request.resource.data.reason.size() > 0 &&
+      request.resource.data.reason.size() <= 2000 &&
+      request.resource.data.status == 'pending';
+  }
+
+  function isValidSellerApplicationCreate() {
+    return isAuth() &&
+      incomingOwnsField('userId') &&
+      (!('status' in request.resource.data) ||
+        request.resource.data.status == 'pending');
+  }
+
+  function isValidCategoryRequestCreate() {
+    return isAuth() &&
+      incomingOwnsField('shopId') &&
+      request.resource.data.requestedName is string &&
+      request.resource.data.requestedName.size() >= 3 &&
+      request.resource.data.requestedName.size() <= 120 &&
+      request.resource.data.status == 'pending';
+  }
+
+  // ─── Support ticket validators ───────────────────────────────────────
+  function isSupportTicketOwnerUpdate() {
+    return isAuth() &&
+      ownsField('userId') &&
+      keepsField('userId') &&
+      keepsField('status') &&
+      changedOnly([
+        'lastMessage',
+        'lastMessageAt',
+        'unreadCountForAdmin',
+        'updatedAt'
+      ]);
+  }
+
+  // ─── Order update validators ─────────────────────────────────────────
+  // Order status transitions are tightly bound by role. Each helper
+  // captures one transition path so the main rule reads as a list of
+  // allowed transitions instead of nested OR conditions.
+
+  function isShopOrderUpdate() {
+    return isAuth() &&
+      ownsField('shopId') &&
+      keepsField('shopId') &&
+      changedOnly(['status', 'updated_at', 'timeline', 'trackingNumber']);
+  }
+
+  function isCarrierOrderUpdate() {
+    return isAuth() &&
+      ownsField('carrierId') &&
+      changedOnly(['status', 'updated_at', 'timeline', 'trackingNumber']);
+  }
+
+  function isCustomerOrderCancelUpdate() {
+    return isAuth() &&
+      ownsField('customerId') &&
+      resource.data.status in ['payment_pending', 'awaiting_confirm'] &&
+      request.resource.data.status == 'cancelled' &&
+      changedOnly(['status', 'updated_at', 'timeline']);
+  }
+
+  function isCustomerOrderReturnUpdate() {
+    return isAuth() &&
+      ownsField('customerId') &&
+      resource.data.status in ['shipping', 'delivered', 'completed'] &&
+      request.resource.data.status == 'return_requested' &&
+      changedOnly(['status', 'updated_at', 'timeline', 'returnRequestId']);
+  }
+
+  // ─── Conversation update validator ───────────────────────────────────
+  function isConversationParticipantUpdate() {
+    return isAuth() &&
+      isParticipant('participants') &&
+      changedOnly([
+        'lastMessage',
+        'lastMessageAt',
+        'unreadCount',
+        'typing',
+        'lastReadAt',
+        'blockedBy'
+      ]);
+  }
+
+  // ─── Early payout request validator ──────────────────────────────────
+  function isValidEarlyPayoutRequestCreate() {
+    return isAuth() &&
+      incomingOwnsField('shopId') &&
+      incomingOwnsField('requestedBy') &&
+      request.resource.data.status == 'pending';
+  }
+
+  // ─── VAT invoice validator ───────────────────────────────────────────
+  function isValidVatInvoiceCreate() {
+    return isAuth() &&
+      incomingOwnsField('shopId') &&
+      request.resource.data.invoiceNumber is string &&
+      request.resource.data.invoiceNumber.size() > 0 &&
+      request.resource.data.invoiceNumber.size() <= 120 &&
+      request.resource.data.total is number &&
+      request.resource.data.total >= 0 &&
+      request.resource.data.total <= 100000000;
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // SECTION 4 · COLLECTION RULES
+  // ════════════════════════════════════════════════════════════════════
+  // Organised by domain. Each domain block uses the helpers and
+  // validators defined above; rule blocks should remain thin policy
+  // surfaces, not contain inline business logic.
+  //
+  //   ┌─ Identity ──────────────────────────────────────────────────────┐
+  //   │ publicProfiles, publicShopProfiles, users (+ subcols)           │
+  //   ├─ Commerce ──────────────────────────────────────────────────────┤
+  //   │ products, categoryRequests, orders, returnRequests,             │
+  //   │ refundTransactions, carts                                       │
+  //   ├─ Seller ────────────────────────────────────────────────────────┤
+  //   │ vendors, sellerApplications, sellerBalances, sellerPayouts,     │
+  //   │ sellerTransactions, earlyPayoutRequests, vouchers, vatInvoices, │
+  //   │ shopProfiles                                                    │
+  //   ├─ Moderation & Audit ────────────────────────────────────────────┤
+  //   │ auditLogs, counterfeitReports, productVerifications,            │
+  //   │ chatReports, notifications                                      │
+  //   ├─ Community ─────────────────────────────────────────────────────┤
+  //   │ socialPosts (+ comments)                                        │
+  //   ├─ Chat & Support ────────────────────────────────────────────────┤
+  //   │ conversations (+ messages), supportTickets (+ messages)         │
+  //   ├─ Affiliate & Payments ──────────────────────────────────────────┤
+  //   │ affiliateLinks, affiliateReferrals, escrowPayments,             │
+  //   │ paymentMethods                                                  │
+  //   ├─ Live commerce ─────────────────────────────────────────────────┤
+  //   │ streams (+ chat, viewers, pinned_products), streamCredentials   │
+  //   ├─ Storefront content ────────────────────────────────────────────┤
+  //   │ banners, productReviews                                         │
+
+  // ==================== RULES CŨ CỦA ACFMART (KHÔNG ĐỘNG) ====================
+
+  // ==================== RULES IVS QR VERIFIED (AN TOÀN) ====================
+  match /qr_codes/{qrId} {
+    // Ai cũng có thể quét QR công khai
+    allow read: if true;
+    
+    // Chỉ user đã login + đúng enterpriseId mới tạo được
+    allow create: if request.auth != null 
+                  && request.resource.data.enterpriseId == request.auth.token.enterpriseId;
+    
+    // Không cho sửa/xóa từ client (chỉ qua Admin hoặc Functions)
+    allow update, delete: if false;
+  }
+
+  // Sub-collection (khuyến nghị nếu muốn liên kết với product)
+  match /products/{productId}/qr_codes/{qrId} {
+    allow read: if true;
+    allow create: if request.auth != null;
+  }
+}

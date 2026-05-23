@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "qr-ivs",
+    "site": "qrverifiedbyivs",
     "public": "dist",
     "ignore": [
       "firebase.json",
@@ -24,7 +24,7 @@
   "firestore": {
     "database": "(default)",
     "location": "asia-southeast1",
-    "rules": "firestoreqr.rules",
+    "rules": "firestore.rules",
     "indexes": "firestoreqr.indexes.json"
   },
   "auth": {
@@ -32,8 +32,8 @@
       "anonymous": true,
       "emailPassword": true,
       "googleSignIn": {
-        "oAuthBrandDisplayName": "IVS QR Guard",
-        "supportEmail": "info@trungtamacf.vn"
+        "oAuthBrandDisplayName": "QR Verified by IVS",
+        "supportEmail": "info@acfmart.vn"
       }
     }
   }
