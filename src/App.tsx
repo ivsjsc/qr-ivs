@@ -7,21 +7,33 @@ import AdminDashboard from './components/AdminDashboard';
 import CustomerDashboard from './components/CustomerDashboard';
 import LabelCreator from './components/LabelCreator';
 import PrinterSettings from './components/PrinterSettings';
-import BatchQRGenerator from './components/BatchQRGenerator';
-import { LogOut, LayoutDashboard, QrCode, Printer, Layers } from 'lucide-react';
+import BatchQRManager from './components/BatchQRManager';
+import VerificationHistory from './components/VerificationHistory';
+import SuspiciousAlerts from './components/SuspiciousAlerts';
+import { LogOut, LayoutDashboard, QrCode, Printer, Layers, History, ShieldAlert } from 'lucide-react';
 
-type SellerTab = 'dashboard' | 'label' | 'batch' | 'printer';
+type SellerTab = 'dashboard' | 'label' | 'batch' | 'history' | 'alerts' | 'printer';
+type AdminTab = 'admin-dashboard' | 'history' | 'alerts';
 
 const SELLER_TABS: { key: SellerTab; label: string; icon: React.ElementType }[] = [
-  { key: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-  { key: 'label',     label: 'Tạo tem QR',    icon: QrCode },
-  { key: 'batch',     label: 'In hàng loạt',  icon: Layers },
-  { key: 'printer',   label: 'Máy in',         icon: Printer },
+  { key: 'dashboard', label: 'Tổng quan',      icon: LayoutDashboard },
+  { key: 'label',     label: 'Tạo tem QR',     icon: QrCode },
+  { key: 'batch',     label: 'Kho tem QR',      icon: Layers },
+  { key: 'history',   label: 'Lịch sử',         icon: History },
+  { key: 'alerts',    label: 'Cảnh báo',        icon: ShieldAlert },
+  { key: 'printer',   label: 'Máy in',          icon: Printer },
+];
+
+const ADMIN_TABS: { key: AdminTab; label: string; icon: React.ElementType }[] = [
+  { key: 'admin-dashboard', label: 'Tổng quan',  icon: LayoutDashboard },
+  { key: 'history',         label: 'Lịch sử',    icon: History },
+  { key: 'alerts',          label: 'Cảnh báo',   icon: ShieldAlert },
 ];
 
 const App = () => {
   const { userData, loading } = useUserData();
   const [sellerTab, setSellerTab] = useState<SellerTab>('dashboard');
+  const [adminTab, setAdminTab] = useState<AdminTab>('admin-dashboard');
 
   if (loading) {
     return (
@@ -60,7 +72,7 @@ const App = () => {
         </button>
       </header>
 
-      {/* Tab nav — chỉ hiện cho seller/moderator */}
+      {/* Tab nav — seller/moderator */}
       {isSeller && (
         <nav className="bg-white border-b border-gray-200 px-4 overflow-x-auto">
           <div className="flex gap-0 max-w-7xl mx-auto">
@@ -82,13 +94,41 @@ const App = () => {
         </nav>
       )}
 
-      {/* Nội dung */}
+      {/* Tab nav — admin/owner */}
+      {isAdmin && (
+        <nav className="bg-white border-b border-gray-200 px-4 overflow-x-auto">
+          <div className="flex gap-0 max-w-7xl mx-auto">
+            {ADMIN_TABS.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                onClick={() => setAdminTab(key)}
+                className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                  adminTab === key
+                    ? 'border-[#da251d] text-[#da251d]'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <Icon size={15} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {/* Content */}
       <main>
-        {isAdmin && <AdminDashboard />}
+        {isAdmin && adminTab === 'admin-dashboard' && <AdminDashboard />}
+        {isAdmin && adminTab === 'history' && <VerificationHistory />}
+        {isAdmin && adminTab === 'alerts' && <SuspiciousAlerts />}
+
         {isSeller && sellerTab === 'dashboard' && <Dashboard />}
         {isSeller && sellerTab === 'label'     && <LabelCreator />}
-        {isSeller && sellerTab === 'batch'     && <BatchQRGenerator />}
+        {isSeller && sellerTab === 'batch'     && <BatchQRManager />}
+        {isSeller && sellerTab === 'history'   && <VerificationHistory />}
+        {isSeller && sellerTab === 'alerts'    && <SuspiciousAlerts />}
         {isSeller && sellerTab === 'printer'   && <PrinterSettings />}
+
         {!isAdmin && !isSeller && <CustomerDashboard />}
       </main>
     </div>
