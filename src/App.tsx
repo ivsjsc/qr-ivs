@@ -5,6 +5,8 @@ import { useUserData } from './hooks/useUserData';
 import Login from './components/Login';
 import AdminDashboard from './components/AdminDashboard';
 
+const ADMIN_ROLES = ['admin', 'owner'];
+
 const App = () => {
   const { userData, loading } = useUserData();
 
@@ -26,6 +28,39 @@ const App = () => {
     );
   }
 
+  if (!ADMIN_ROLES.includes(userData.role)) {
+    return (
+      <Routes>
+        <Route
+          path="/*"
+          element={
+            <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center">
+              <div className="bg-white rounded-xl shadow-lg p-8 max-w-md text-center">
+                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <span className="text-red-600 text-2xl font-bold">⛔</span>
+                </div>
+                <h2 className="text-xl font-bold text-gray-900 mb-2">Không có quyền truy cập</h2>
+                <p className="text-gray-600 mb-4">
+                  Tài khoản <strong>{userData.email}</strong> không có quyền OWNER hoặc ADMIN để truy cập QRVerified Console.
+                </p>
+                <p className="text-sm text-gray-500 mb-6">
+                  Vai trò hiện tại: <span className="font-medium">{userData.role}</span>
+                </p>
+                <button
+                  onClick={() => logout()}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#da251d] hover:bg-[#b91c16] text-white rounded-lg font-semibold transition-colors"
+                >
+                  <LogOut size={16} />
+                  Đăng xuất
+                </button>
+              </div>
+            </div>
+          }
+        />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/console" replace />} />
@@ -43,7 +78,7 @@ const App = () => {
                     QRVerified Console
                   </span>
                   <span className="text-[11px] text-slate-300 hidden sm:block">
-                    {userData.name} - quyền truy cập được xác thực bởi backend
+                    {userData.name} ({userData.role.toUpperCase()})
                   </span>
                 </div>
               </div>
