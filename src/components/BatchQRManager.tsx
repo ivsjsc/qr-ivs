@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { acfmartApi, isFeatureUnavailableError, type QRBatch, type BatchStatus } from '../lib/acfmartApi';
-import { auth } from '../lib/firebase';
 import { useUserData } from '../hooks/useUserData';
 import {
   Layers, Loader2, Download, Printer, CheckCircle2, XCircle, Clock,
@@ -74,13 +73,18 @@ export default function BatchQRManager() {
   };
 
   const handleDownload = async (batchId: string, format: 'pdf' | 'zpl') => {
-    const url = acfmartApi.getPrintFileUrl(batchId, format);
-    const token = await auth.currentUser?.getIdToken();
-    if (token) {
+    try {
+      const url = await acfmartApi.getPrintFileUrl(batchId, format);
       const a = document.createElement('a');
-      a.href = `${url}&token=${encodeURIComponent(token)}`;
+      a.href = url;
       a.target = '_blank';
+      a.download = `qr-batch-${batchId}.${url.startsWith('blob:') ? 'json' : format}`;
       a.click();
+      if (url.startsWith('blob:')) {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Không thể tải file in');
     }
   };
 

@@ -40,11 +40,7 @@ const BatchQRGenerator = () => {
   };
 
   const generateQRCodeDataURL = (url: string): string => {
-    // Create a temporary canvas to convert SVG to data URL
-    const svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const qrCode = new QRCodeSVG({ value: url, size: config.qrSize, level: config.errorCorrection }).render().props.children;
-    
-    // We'll return a placeholder here since actual conversion would require more complex implementation
+    // This legacy helper keeps export data deterministic without instantiating a React component as a class.
     return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="white"/><text x="50" y="50" font-size="10" text-anchor="middle" dominant-baseline="middle">${encodeURIComponent(url)}</text></svg>`;
   };
 

@@ -9,6 +9,18 @@ interface Printer {
   category: 'industrial' | 'desktop' | 'retail'; // Phân loại máy in
 }
 
+interface UsbPrinterDevice {
+  deviceId: number;
+  productName?: string;
+  manufacturerName?: string;
+}
+
+type NavigatorWithUsb = Navigator & {
+  usb?: {
+    getDevices(): Promise<UsbPrinterDevice[]>;
+  };
+};
+
 export const PrinterIntegration = () => {
   const [printers, setPrinters] = useState<Printer[]>([
     // Máy in công nghiệp
@@ -43,12 +55,17 @@ export const PrinterIntegration = () => {
   useEffect(() => {
     const fetchPrinters = async () => {
       try {
+        const usb = (navigator as NavigatorWithUsb).usb;
+        if (!usb) {
+          return;
+        }
+
         // Example: List connected USB printers via WebUSB
-        const devices = await navigator.usb.getDevices();
+        const devices = await usb.getDevices();
         const printerList = devices
           .filter(device => device.productName?.includes('Printer') || device.manufacturerName?.includes('Zebra'))
-          .map(device => ({
-            id: device.deviceId,
+          .map((device): Printer => ({
+            id: String(device.deviceId),
             name: device.productName || device.manufacturerName || 'Unknown Printer',
             status: 'connected',
             connectionType: 'USB',
@@ -58,16 +75,16 @@ export const PrinterIntegration = () => {
         // Update any detected printers to connected status
         if (printerList.length > 0) {
           setPrinters(prev => {
-            return prev.map(p => {
+            return prev.map((p): Printer => {
               const detected = printerList.find(detectedP => 
                 detectedP.name === p.name
               );
-              return detected ? { ...p, status: 'connected' } : p;
+              return detected ? { ...p, status: 'connected' as const } : p;
             }).concat(
               // Add any new printers that weren't in our list before
               printerList.filter(newP => 
                 !prev.some(existingP => existingP.name === newP.name)
-              ).map(p => ({...p, category: 'industrial'})) // Mặc định là công nghiệp
+              )
             );
           });
         }

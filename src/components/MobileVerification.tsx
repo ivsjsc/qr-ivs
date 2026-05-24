@@ -18,10 +18,10 @@ export default function MobileVerification() {
           <div className="flex-1 flex flex-col relative">
             <div className="absolute inset-x-0 top-0 h-24 sm:h-28 bg-gradient-to-b from-black/80 to-transparent z-10 flex pt-8 sm:pt-10 px-4 sm:px-6 items-start justify-between">
                <div>
-                  <span className="text-white text-base sm:text-lg font-black tracking-wider uppercase drop-shadow-sm flex items-center"><ShieldCheck className="mr-1" size={18} sm:size={20} /> ACF GUARD</span>
+                  <span className="text-white text-base sm:text-lg font-black tracking-wider uppercase drop-shadow-sm flex items-center"><ShieldCheck className="mr-1" size={18} /> ACF GUARD</span>
                   <p className="text-[10px] sm:text-[11px] text-zinc-300 font-medium">Trung Kâm Kỹ Thuật Chống Hàng Giả</p>
                </div>
-               <Smartphone className="text-white mt-1" size={18} sm:size={20} />
+               <Smartphone className="text-white mt-1" size={18} />
             </div>
             
             <div className="flex-1 flex items-center justify-center relative bg-black/90">
@@ -50,10 +50,10 @@ export default function MobileVerification() {
           <div className="flex-1 flex flex-col bg-slate-50 overflow-y-auto">
              <div className="bg-[#da251d] flex flex-col items-center justify-center pt-10 sm:pt-14 pb-6 sm:pb-8 px-4 sm:px-5 w-full shrink-0 shadow-lg relative rounded-b-[40px] z-10">
                 <div className="absolute top-4 sm:top-6 left-3 sm:left-5 text-white/60">
-                   <ShieldCheck size={24} sm:size={28} />
+                   <ShieldCheck size={24} />
                 </div>
                 <div className="bg-white p-2 sm:p-3 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 shadow-xl">
-                  <CheckCircle2 size={36} sm:size={44} className="text-[#da251d]" />
+                  <CheckCircle2 size={36} className="text-[#da251d]" />
                 </div>
                 <h1 className="text-lg sm:text-xl font-black uppercase tracking-widest text-center text-white mb-1">Xác Thực ACF</h1>
                 <p className="text-[11px] sm:text-[13px] text-red-50 bg-red-900/30 px-3 py-1 rounded-full font-semibold border border-white/10 uppercase">
@@ -78,14 +78,14 @@ export default function MobileVerification() {
                   <h3 className="font-black tracking-wider text-slate-400 uppercase text-[10px] sm:text-[11px] px-2 mb-2">Hồ Sơ Doanh Nghiệp</h3>
                   <div className="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-50">
                      <div className="p-3 sm:p-4 flex items-start">
-                        <div className="bg-blue-50 p-1.5 sm:p-2 rounded-xl text-blue-600 mr-3 ring-1 ring-blue-100"><Calendar size={16} sm:size={18} /></div>
+                        <div className="bg-blue-50 p-1.5 sm:p-2 rounded-xl text-blue-600 mr-3 ring-1 ring-blue-100"><Calendar size={16} /></div>
                         <div>
                           <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Ngày Xét Duyệt / Cấp Mã</p>
                           <p className="text-xs sm:text-sm font-bold text-[#0a192f] mt-0.5">11 / 05 / 2026</p>
                         </div>
                      </div>
                      <div className="p-3 sm:p-4 flex items-start">
-                        <div className="bg-indigo-50 p-1.5 sm:p-2 rounded-xl text-indigo-600 mr-3 ring-1 ring-indigo-100"><MapPin size={16} sm:size={18} /></div>
+                        <div className="bg-indigo-50 p-1.5 sm:p-2 rounded-xl text-indigo-600 mr-3 ring-1 ring-indigo-100"><MapPin size={16} /></div>
                         <div>
                           <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Đơn vị chủ quản</p>
                           <p className="text-xs sm:text-sm font-bold text-[#0a192f] mt-0.5">CTY TNHH CÔNG NGHỆ NANO THT</p>
@@ -97,10 +97,10 @@ export default function MobileVerification() {
                 
                 <div className="bg-red-50 border border-red-100 rounded-2xl p-3 sm:p-4 ring-1 ring-red-900/5 relative overflow-hidden">
                    <div className="absolute right-0 bottom-0 opacity-5 -mb-3 -mr-3 sm:-mb-4 sm:-mr-4 text-[#da251d]">
-                     <Scale size={60} sm:size={80} />
+                     <Scale size={60} />
                    </div>
                    <div className="flex items-start relative z-10">
-                     <Scale className="text-[#da251d] shrink-0 mt-0.5 mr-2 sm:mr-3" size={18} sm:size={20} />
+                     <Scale className="text-[#da251d] shrink-0 mt-0.5 mr-2 sm:mr-3" size={18} />
                      <div>
                        <h4 className="text-[11px] sm:text-[12px] font-black uppercase text-[#da251d] mb-1">Căn Cứ Pháp Lý (NĐ 98/2020)</h4>
                        <p className="text-[10px] sm:text-[11px] text-red-900 font-medium leading-relaxed text-justify">
@@ -113,7 +113,7 @@ export default function MobileVerification() {
 
              <div className="absolute bottom-0 inset-x-0 pb-4 sm:pb-6 pt-4 px-4 sm:px-5 bg-gradient-to-t from-white via-white to-transparent">
                 <button className="w-full flex items-center justify-center bg-[#0a192f] text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-900/20 active:scale-95 transition-transform text-[13px] sm:text-[14px] uppercase tracking-wide">
-                   <PhoneCall size={16} sm:size={18} className="mr-2" />
+                   <PhoneCall size={16} className="mr-2" />
                    TỔNG ĐÀI ACF: 1900 066 689
                 </button>
                 <button 
