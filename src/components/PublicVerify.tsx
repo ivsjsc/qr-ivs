@@ -127,7 +127,7 @@ export default function PublicVerify() {
               <div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Ngày cấp mã</p>
                 <p className="text-xs font-bold text-[#0a192f] mt-0.5">
-                  {new Date(result.issuedAt).toLocaleDateString('vi-VN')}
+                  {result.issuedAt ? new Date(result.issuedAt).toLocaleDateString('vi-VN') : 'Backend chưa cung cấp'}
                 </p>
               </div>
             </div>

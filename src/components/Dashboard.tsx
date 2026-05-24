@@ -2,19 +2,22 @@ import React, { useEffect, useState } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
-import { Printer, ShieldAlert, FileText, BadgeCheck, PhoneCall, AlertTriangle, Loader2 } from 'lucide-react';
-import { acfmartApi, type DashboardStats } from '../lib/acfmartApi';
+import { ShieldAlert, FileText, BadgeCheck, PhoneCall, AlertTriangle, Loader2 } from 'lucide-react';
+import { acfmartApi, isFeatureUnavailableError, type DashboardStats } from '../lib/acfmartApi';
 
-<<<<<<< HEAD
 export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [featureUnavailable, setFeatureUnavailable] = useState(false);
 
   useEffect(() => {
     acfmartApi.getDashboardStats()
       .then(setStats)
-      .catch(err => setError(err.message))
+      .catch(err => {
+        if (isFeatureUnavailableError(err)) setFeatureUnavailable(true);
+        setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu');
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -23,6 +26,20 @@ export default function Dashboard() {
       <div className="flex items-center justify-center py-20">
         <Loader2 className="animate-spin text-[#da251d] mr-3" size={24} />
         <span className="text-sm text-slate-500 font-medium">Đang tải dashboard...</span>
+      </div>
+    );
+  }
+
+  if (featureUnavailable) {
+    return (
+      <div className="p-6 max-w-7xl mx-auto">
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center">
+          <AlertTriangle size={32} className="text-slate-400 mx-auto mb-3" />
+          <p className="text-sm font-bold text-slate-700">Chưa có dữ liệu Tổng quan</p>
+          <p className="text-xs text-slate-500 mt-2 max-w-lg mx-auto">
+            Tính năng dashboard/stats cần API backend bổ sung cho seller. Frontend đã dừng gọi endpoint dashboard cũ không tồn tại.
+          </p>
+        </div>
       </div>
     );
   }
@@ -42,11 +59,6 @@ export default function Dashboard() {
     ? ((stats.validScans / stats.totalIssued) * 100).toFixed(1)
     : '0';
 
-=======
-export default function Dashboard({ userStr }: { userStr?: string }) {
-  const [chartData] = React.useState([]);
-  
->>>>>>> 8d1ff6621a02311e0a8561263049389a4d03666a
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto font-sans">
       <div>
@@ -109,7 +121,6 @@ export default function Dashboard({ userStr }: { userStr?: string }) {
         </div>
       </div>
 
-<<<<<<< HEAD
       {/* Chart */}
       <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
         <h2 className="text-[13px] sm:text-[15px] font-bold text-[#0a192f] mb-4 sm:mb-6 uppercase tracking-wider border-b border-slate-100 pb-3 sm:pb-4">
@@ -130,31 +141,6 @@ export default function Dashboard({ userStr }: { userStr?: string }) {
               <Line type="monotone" name="Lượt quét xác thực" dataKey="scanned" stroke="#10B981" strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: '#fff' }} activeDot={{ r: 5, stroke: '#10B981', strokeWidth: 2 }} />
             </LineChart>
           </ResponsiveContainer>
-=======
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 gap-6">
-        {/* Chart */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
-          <h2 className="text-[13px] sm:text-[15px] font-bold text-[#0a192f] mb-4 sm:mb-6 uppercase tracking-wider border-b border-slate-100 pb-3 sm:pb-4">Thống Kê Phát Hành & Truy Xuất Chuyên Biệt (Tuần)</h2>
-          <div className="h-[250px] sm:h-[320px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 5, right: 30, left: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10, fontWeight: 500 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10 }} dx={-10} tickFormatter={(val) => `${val/1000}k`} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #f3f4f6', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                  labelStyle={{ fontWeight: 'bold', color: '#0a192f', marginBottom: '8px' }}
-                  formatter={(value) => [value, 'Số lượng']}
-                  labelFormatter={(label) => `Tuần: ${label}`}
-                />
-                <Legend iconType="circle" wrapperStyle={{ paddingTop: '16px', fontSize: '11px', fontWeight: 500 }} />
-                <Line type="monotone" name="Mã tem cấp mới" dataKey="printed" stroke="#0a192f" strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: '#fff' }} activeDot={{ r: 5, stroke: '#0a192f', strokeWidth: 2 }} />
-                <Line type="monotone" name="Lượt quét xác thực" dataKey="scanned" stroke="#10B981" strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: '#fff' }} activeDot={{ r: 5, stroke: '#10B981', strokeWidth: 2 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
->>>>>>> 8d1ff6621a02311e0a8561263049389a4d03666a
         </div>
       </div>
 

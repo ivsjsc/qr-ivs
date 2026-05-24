@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Printer, Info, CheckCircle2, Loader2, PackagePlus, ChevronRight, ChevronLeft, Download, ArrowRight } from 'lucide-react';
+import { Info, CheckCircle2, Loader2, PackagePlus, ChevronRight, ChevronLeft, ArrowRight } from 'lucide-react';
 import { useSellerProducts } from '../hooks/useSellerProducts';
 import { acfmartApi, type LabelTemplate, type QRBatch } from '../lib/acfmartApi';
-import { auth } from '../lib/firebase';
 
 type WizardStep = 'product' | 'template' | 'config' | 'confirm' | 'done';
 
@@ -23,7 +22,7 @@ const BUILTIN_TEMPLATES: LabelTemplate[] = [
 
 export default function LabelCreator() {
   const [step, setStep] = useState<WizardStep>('product');
-  const { products, loading: productsLoading } = useSellerProducts('approved');
+  const { products, loading: productsLoading, error: productsError } = useSellerProducts('approved');
   const [templates, setTemplates] = useState<LabelTemplate[]>(BUILTIN_TEMPLATES);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('red_rounded');
@@ -37,12 +36,13 @@ export default function LabelCreator() {
   }, []);
 
   const selectedProduct = products.find(p => p.productId === selectedProductId);
+  const selectedProductBatch = selectedProduct?.batches.find(batch => batch.status === 'ACTIVE') ?? selectedProduct?.batches[0];
   const selectedTemplate = templates.find(t => t.templateId === selectedTemplateId);
   const stepIndex = STEPS.findIndex(s => s.key === step);
 
   const canNext = (): boolean => {
     switch (step) {
-      case 'product':  return !!selectedProductId;
+      case 'product':  return !!selectedProductId && !!selectedProductBatch;
       case 'template': return !!selectedTemplateId;
       case 'config':   return quantity >= 1 && quantity <= 10000;
       case 'confirm':  return true;
@@ -67,6 +67,7 @@ export default function LabelCreator() {
     try {
       const batch = await acfmartApi.createBatch({
         productId: selectedProductId,
+        productBatchId: selectedProductBatch?.batchId,
         templateId: selectedTemplateId,
         quantity,
       });
@@ -77,17 +78,6 @@ export default function LabelCreator() {
     } finally {
       setCreating(false);
     }
-  };
-
-  const handleDownloadPrintFile = (format: 'pdf' | 'zpl') => {
-    if (!createdBatch) return;
-    const url = acfmartApi.getPrintFileUrl(createdBatch.batchId, format);
-    auth.currentUser?.getIdToken().then(token => {
-      const a = document.createElement('a');
-      a.href = `${url}&token=${encodeURIComponent(token)}`;
-      a.target = '_blank';
-      a.click();
-    });
   };
 
   const acfLogoSvg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="%23da251d" stroke="white" stroke-width="5"/><text x="50" y="52" fill="white" font-family="sans-serif" font-weight="900" font-size="32" text-anchor="middle" dy=".3em">ACF</text></svg>`;
@@ -135,6 +125,10 @@ export default function LabelCreator() {
                 <Loader2 className="animate-spin text-[#da251d] mr-2" size={20} />
                 <span className="text-sm text-slate-500">Đang tải sản phẩm...</span>
               </div>
+            ) : productsError ? (
+              <div className="text-center py-10 text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg">
+                {productsError}
+              </div>
             ) : products.length === 0 ? (
               <div className="text-center py-10 text-sm text-slate-500">
                 Không có sản phẩm nào đã duyệt
@@ -163,12 +157,22 @@ export default function LabelCreator() {
                       <p className="text-[11px] text-slate-500">
                         {p.brand} &middot; SKU: {p.variants[0]?.sku || 'N/A'} &middot; Tồn kho: {p.totalStock}
                       </p>
+                      {p.batches.length === 0 && (
+                        <p className="text-[11px] text-amber-700 mt-1">
+                          Sản phẩm chưa có lô hàng backend nên chưa thể gửi yêu cầu cấp QR.
+                        </p>
+                      )}
                     </div>
                     {selectedProductId === p.productId && (
                       <CheckCircle2 size={20} className="text-[#da251d] shrink-0 ml-2" />
                     )}
                   </button>
                 ))}
+              </div>
+            )}
+            {selectedProduct && !selectedProductBatch && (
+              <div className="mt-4 bg-amber-50 border border-amber-100 rounded-lg p-3 text-[11px] text-amber-800 font-medium">
+                Backend cần có product batch trước khi tạo QR. Vui lòng bổ sung lô hàng cho sản phẩm trong hệ thống backend.
               </div>
             )}
           </div>
@@ -290,6 +294,11 @@ export default function LabelCreator() {
                 <p className="text-xs text-slate-500">{selectedProduct?.brand} &middot; SKU: {selectedProduct?.variants[0]?.sku || 'N/A'}</p>
               </div>
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Lô sản phẩm backend</p>
+                <p className="text-sm font-bold text-[#0a192f]">{selectedProductBatch?.batchCode || '—'}</p>
+                <p className="text-xs text-slate-500">Endpoint gửi yêu cầu: /v1/sellers/me/products/:productId/qr-batches/request</p>
+              </div>
+              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
                 <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Mẫu tem</p>
                 <p className="text-sm font-bold text-[#0a192f]">{selectedTemplate?.name || '—'}</p>
               </div>
@@ -338,19 +347,8 @@ export default function LabelCreator() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={() => handleDownloadPrintFile('pdf')}
-                className="flex-1 flex items-center justify-center py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm uppercase tracking-wider"
-              >
-                <Download size={16} className="mr-2" /> Tải PDF In
-              </button>
-              <button
-                onClick={() => handleDownloadPrintFile('zpl')}
-                className="flex-1 flex items-center justify-center py-3 px-4 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold text-sm uppercase tracking-wider"
-              >
-                <Printer size={16} className="mr-2" /> Tải ZPL
-              </button>
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-left text-xs text-blue-800 font-medium">
+              Backend hiện đã nhận yêu cầu cấp QR. File in PDF/ZPL cần API print-job/export cho seller ở phase backend tiếp theo.
             </div>
 
             <button

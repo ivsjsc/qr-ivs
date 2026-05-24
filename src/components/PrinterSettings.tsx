@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, CheckCircle2, Usb, Wifi as WifiIcon, Cpu, Check, Info, Loader2 } from 'lucide-react';
-import { acfmartApi, type PrinterProfile } from '../lib/acfmartApi';
+import { acfmartApi, isFeatureUnavailableError, type PrinterProfile } from '../lib/acfmartApi';
 
 const supportedPrinters = [
   { id: 'xp350b', name: 'Xprinter XP-350B', type: 'In nhiệt trực tiếp', price: '2.5-3.5 triệu', recommended: true },
@@ -20,6 +20,8 @@ export default function PrinterSettings() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'setup' | 'instructions'>('setup');
+  const [featureUnavailable, setFeatureUnavailable] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     acfmartApi.getPrinterProfile().then(profile => {
@@ -31,12 +33,17 @@ export default function PrinterSettings() {
         setLabelWidth(profile.labelWidth);
         setLabelHeight(profile.labelHeight);
       }
+    }).catch(err => {
+      if (isFeatureUnavailableError(err)) setFeatureUnavailable(true);
+      else setSaveError(err instanceof Error ? err.message : 'Không thể tải cấu hình máy in');
     }).finally(() => setLoading(false));
   }, []);
 
   const handleSave = async () => {
+    if (featureUnavailable) return;
     setIsSaving(true);
     setSaveSuccess(false);
+    setSaveError(null);
     try {
       await acfmartApi.savePrinterProfile({
         printerModel: selectedPrinter,
@@ -48,8 +55,8 @@ export default function PrinterSettings() {
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
-    } catch {
-      // silent
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Không thể lưu cấu hình máy in');
     } finally {
       setIsSaving(false);
     }
@@ -60,6 +67,24 @@ export default function PrinterSettings() {
       <div className="flex items-center justify-center py-20">
         <Loader2 className="animate-spin text-[#da251d] mr-3" size={24} />
         <span className="text-sm text-slate-500 font-medium">Đang tải cấu hình...</span>
+      </div>
+    );
+  }
+
+  if (featureUnavailable) {
+    return (
+      <div className="p-4 sm:p-8 space-y-6 max-w-4xl mx-auto font-sans pb-24">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-[#0a192f] uppercase tracking-wide">Cấu Hình Máy In Tem Nhãn</h1>
+          <p className="text-gray-500 mt-1 font-medium text-xs sm:text-sm">Chưa có API backend cho cấu hình máy in theo seller</p>
+        </div>
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center">
+          <Info size={36} className="text-slate-400 mx-auto mb-3" />
+          <p className="text-sm font-bold text-slate-700">Tính năng cần API backend bổ sung</p>
+          <p className="text-xs text-slate-500 mt-2 max-w-lg mx-auto">
+            Frontend đã dừng gọi endpoint máy in cũ không tồn tại. Backend hiện chỉ có nhóm API admin/printer-devices, chưa có profile máy in riêng cho seller.
+          </p>
+        </div>
       </div>
     );
   }
@@ -193,6 +218,11 @@ export default function PrinterSettings() {
                 <p className="text-[11px] font-medium mt-0.5">In tem qua file PDF/ZPL tải từ api.acfmart.vn</p>
               </div>
             </div>
+            {saveError && (
+              <p className="w-full text-xs font-semibold text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                {saveError}
+              </p>
+            )}
             <button
               onClick={handleSave}
               disabled={isSaving}
@@ -222,7 +252,7 @@ export default function PrinterSettings() {
                   <li>Tạo batch tem tại tab <strong>"Tạo tem QR"</strong> (wizard)</li>
                   <li>Batch ở trạng thái DRAFT → gửi duyệt</li>
                   <li>Admin/Compliance duyệt batch → APPROVED</li>
-                  <li>Tải file in từ backend: <code className="bg-slate-100 px-1 py-0.5 rounded text-xs">GET /v1/qr/batches/:batchId/print-file?format=pdf|zpl</code></li>
+                  <li>Tải file in từ backend khi API print-job/export cho seller được bổ sung</li>
                   <li>In tem bằng máy in đã cấu hình</li>
                   <li>Đánh dấu đã in → Kích hoạt khi dán lên sản phẩm</li>
                 </ol>

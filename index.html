@@ -5,28 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hệ Thống IVS QR Guard - Công nghệ Kỹ Thuật Chống Hàng Giả</title>
     
-    <!-- Facebook SDK -->
-    <script>
-      window.fbAsyncInit = function() {
-        FB.init({
-          appId      : import.meta.env.VITE_FACEBOOK_APP_ID || '{your-app-id}',
-          cookie     : true,
-          xfbml      : true,
-          version    : import.meta.env.VITE_FACEBOOK_API_VERSION || '{api-version}'
-        });
-          
-        FB.AppEvents.logPageView();   
-          
-      };
-
-      (function(d, s, id){
-         var js, fjs = d.getElementsByTagName(s)[0];
-         if (d.getElementById(id)) {return;}
-         js = d.createElement(s); js.id = id;
-         js.src = "https://connect.facebook.net/en_US/sdk.js";
-         fjs.parentNode.insertBefore(js, fjs);
-       }(document, 'script', 'facebook-jssdk'));
-    </script>
   </head>
   <body>
     <div id="root"></div>

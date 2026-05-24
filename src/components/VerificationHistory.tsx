@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { acfmartApi, type VerificationLog } from '../lib/acfmartApi';
+import { acfmartApi, isFeatureUnavailableError, type VerificationLog } from '../lib/acfmartApi';
 import { History, CheckCircle2, XCircle, AlertTriangle, ShieldAlert, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const RESULT_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
@@ -15,6 +15,7 @@ export default function VerificationHistory() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [featureUnavailable, setFeatureUnavailable] = useState(false);
   const limit = 20;
 
   const fetchLogs = async (p: number) => {
@@ -25,6 +26,7 @@ export default function VerificationHistory() {
       setLogs(data.logs);
       setTotal(data.total);
     } catch (err) {
+      if (isFeatureUnavailableError(err)) setFeatureUnavailable(true);
       setError(err instanceof Error ? err.message : 'Loi tai du lieu');
     } finally {
       setLoading(false);
@@ -48,6 +50,14 @@ export default function VerificationHistory() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="animate-spin text-[#da251d] mr-3" size={24} />
           <span className="text-sm text-slate-500 font-medium">Đang tải...</span>
+        </div>
+      ) : featureUnavailable ? (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-10 text-center">
+          <History size={40} className="text-slate-300 mx-auto mb-3" />
+          <p className="text-sm font-bold text-slate-600">Chưa có dữ liệu Lịch sử</p>
+          <p className="text-xs text-slate-400 mt-1 max-w-lg mx-auto">
+            Backend hiện chưa có API lịch sử xác minh cho seller. Frontend không còn gọi endpoint lịch sử cũ không tồn tại.
+          </p>
         </div>
       ) : error ? (
         <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">

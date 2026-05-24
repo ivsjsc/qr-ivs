@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { acfmartApi, type QRBatch, type BatchStatus } from '../lib/acfmartApi';
+import { acfmartApi, isFeatureUnavailableError, type QRBatch, type BatchStatus } from '../lib/acfmartApi';
 import { auth } from '../lib/firebase';
 import { useUserData } from '../hooks/useUserData';
 import {
@@ -32,6 +32,7 @@ export default function BatchQRManager() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [featureUnavailable, setFeatureUnavailable] = useState(false);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<BatchStatus | 'ALL'>('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export default function BatchQRManager() {
       setBatches(data.batches);
       setTotal(data.total);
     } catch (err) {
+      if (isFeatureUnavailableError(err)) setFeatureUnavailable(true);
       setError(err instanceof Error ? err.message : 'Loi tai du lieu');
     } finally {
       setLoading(false);
@@ -112,6 +114,14 @@ export default function BatchQRManager() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="animate-spin text-[#da251d] mr-3" size={24} />
           <span className="text-sm text-slate-500 font-medium">Đang tải...</span>
+        </div>
+      ) : featureUnavailable ? (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-10 text-center">
+          <Package size={40} className="text-slate-300 mx-auto mb-3" />
+          <p className="text-sm font-bold text-slate-600">Chưa có dữ liệu Kho tem QR</p>
+          <p className="text-xs text-slate-400 mt-1 max-w-lg mx-auto">
+            Backend hiện chưa có API danh sách batch QR cho seller. Frontend đã dừng gọi endpoint batch QR cũ không tồn tại.
+          </p>
         </div>
       ) : error ? (
         <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">

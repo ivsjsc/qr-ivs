@@ -1,37 +1,102 @@
 import { auth } from './firebase';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://api.acfmart.vn/v1';
+const API_ORIGIN = normalizeApiOrigin(import.meta.env.VITE_API_BASE_URL);
+const API_V1_BASE = `${API_ORIGIN}/v1`;
+
+export function getApiBaseUrl(): string {
+  return API_ORIGIN;
+}
+
+export function getApiV1BaseUrl(): string {
+  return API_V1_BASE;
+}
+
+export class FeatureUnavailableError extends Error {
+  endpoint?: string;
+
+  constructor(message: string, endpoint?: string) {
+    super(message);
+    this.name = 'FeatureUnavailableError';
+    this.endpoint = endpoint;
+  }
+}
+
+export function isFeatureUnavailableError(error: unknown): error is FeatureUnavailableError {
+  return error instanceof FeatureUnavailableError
+    || (typeof error === 'object' && error !== null && (error as { name?: string }).name === 'FeatureUnavailableError');
+}
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Chua dang nhap');
+  if (!user) throw new Error('Vui lòng đăng nhập để sử dụng tính năng này');
   const token = await user.getIdToken();
   return {
-    'Authorization': `Bearer ${token}`,
+    Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
+    'x-user-id': user.uid,
   };
 }
 
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
-  const headers = await getAuthHeaders();
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: { ...headers, ...(options?.headers as Record<string, string> || {}) },
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message || `API error ${res.status}`);
+  const headers = new Headers(await getAuthHeaders());
+  if (options?.headers) {
+    new Headers(options.headers).forEach((value, key) => headers.set(key, value));
   }
-  return res.json();
+
+  const res = await fetch(buildV1Url(path), {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    const body = await readJson(res);
+    throw new Error(toApiErrorMessage(res.status, body));
+  }
+
+  return readJson(res) as Promise<T>;
 }
 
 async function fetchPublic<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+  const res = await fetch(buildV1Url(path));
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message || `API error ${res.status}`);
+    const body = await readJson(res);
+    throw new Error(toApiErrorMessage(res.status, body));
   }
-  return res.json();
+  return readJson(res) as Promise<T>;
+}
+
+function buildV1Url(path: string): string {
+  return `${API_V1_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function normalizeApiOrigin(value: string | undefined): string {
+  const trimmed = (value || 'https://api.acfmart.vn').trim().replace(/\/+$/, '');
+  return trimmed.endsWith('/v1') ? trimmed.slice(0, -3) : trimmed;
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function unwrapData<T>(value: T | { data: T }): T {
+  return value && typeof value === 'object' && 'data' in value ? (value as { data: T }).data : value as T;
+}
+
+function toApiErrorMessage(status: number, body: unknown): string {
+  if (body && typeof body === 'object' && 'message' in body && typeof (body as { message?: unknown }).message === 'string') {
+    return (body as { message: string }).message;
+  }
+  return `API error ${status}`;
+}
+
+function featureUnavailable(feature: string, endpoint?: string): never {
+  throw new FeatureUnavailableError(`Tính năng ${feature} cần API backend bổ sung.`, endpoint);
 }
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -55,6 +120,16 @@ export interface ProductVariant {
   stock: number;
 }
 
+export interface ProductBatchSummary {
+  batchId: string;
+  batchCode: string;
+  skuId: string;
+  quantity: number;
+  status: string;
+  producedAt: string | null;
+  expiresAt: string | null;
+}
+
 export interface SellerProduct {
   productId: string;
   title: string;
@@ -66,6 +141,7 @@ export interface SellerProduct {
   totalStock: number;
   totalSold: number;
   variants: ProductVariant[];
+  batches: ProductBatchSummary[];
   acfVerified: boolean;
   acfVerifyStatus: string;
 }
@@ -110,7 +186,7 @@ export interface VerifyResult {
     name: string;
     verified: boolean;
   };
-  issuedAt: string;
+  issuedAt: string | null;
   status: 'ACTIVE' | 'REVOKED' | 'UNKNOWN';
   scanCount: number;
   maxScans: number;
@@ -187,128 +263,297 @@ export interface QRConfig {
   };
 }
 
+interface BackendSeller {
+  id: string;
+  code?: string;
+  displayName?: string;
+  status?: string;
+  profile?: {
+    legalName?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    sellerType?: string;
+  };
+}
+
+interface BackendProduct {
+  id: string;
+  code?: string;
+  publicRef?: string;
+  name?: string;
+  brand?: string | null;
+  category?: string | null;
+  status?: string;
+  skus?: Array<{
+    id: string;
+    skuCode?: string;
+    name?: string | null;
+    status?: string;
+  }>;
+  batches?: Array<{
+    id: string;
+    skuId?: string;
+    batchCode?: string;
+    quantity?: number | null;
+    status?: string;
+    producedAt?: string | null;
+    expiresAt?: string | null;
+  }>;
+}
+
+interface BackendQrBatchRequest {
+  allowed?: boolean;
+  reasons?: string[];
+  qrBatchRequestId?: string;
+  id?: string;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface BackendPublicVerifyResponse {
+  result: 'GENUINE' | 'SUSPECT' | 'INVALID' | 'VOIDED' | 'EXPIRED';
+  productSummary?: {
+    name?: string;
+    brand?: string;
+    skuCode?: string;
+    batchCode?: string;
+    publicRef?: string;
+  };
+  sellerSummary?: {
+    displayName?: string;
+    verified?: boolean;
+    publicRef?: string;
+  };
+  warningMessage?: string | null;
+  supportAction?: string | null;
+}
+
+// ─── Mappers ────────────────────────────────────────────────────────
+
+function mapVendorProfile(seller: BackendSeller): VendorProfile {
+  const displayName = seller.displayName || seller.profile?.legalName || 'Người bán ACF';
+  return {
+    vendorId: seller.id,
+    shopName: displayName,
+    shopSlug: seller.code || seller.id,
+    shopLogo: null,
+    ownerName: seller.profile?.legalName || displayName,
+    ownerEmail: seller.profile?.contactEmail || '',
+    status: seller.status || 'UNKNOWN',
+    kycLevel: seller.profile?.sellerType || seller.status || 'UNKNOWN',
+    acfVerified: ['ACTIVE', 'APPROVED'].includes((seller.status || '').toUpperCase()),
+  };
+}
+
+function mapSellerProduct(product: BackendProduct): SellerProduct {
+  const batches = (product.batches || []).map((batch) => ({
+    batchId: batch.id,
+    batchCode: batch.batchCode || batch.id,
+    skuId: batch.skuId || '',
+    quantity: batch.quantity || 0,
+    status: batch.status || 'UNKNOWN',
+    producedAt: batch.producedAt || null,
+    expiresAt: batch.expiresAt || null,
+  }));
+  const totalStock = batches.reduce((sum, batch) => sum + batch.quantity, 0);
+
+  return {
+    productId: product.id,
+    title: product.name || product.code || product.id,
+    handle: product.publicRef || product.code || product.id,
+    brand: product.brand || '',
+    category: product.category || '',
+    thumbnail: null,
+    basePrice: 0,
+    totalStock,
+    totalSold: 0,
+    variants: (product.skus || []).map((sku) => ({
+      id: sku.id,
+      title: sku.name || sku.skuCode || sku.id,
+      sku: sku.skuCode || sku.id,
+      stock: batches
+        .filter((batch) => batch.skuId === sku.id)
+        .reduce((sum, batch) => sum + batch.quantity, 0),
+    })),
+    batches,
+    acfVerified: (product.status || '').toUpperCase() === 'APPROVED',
+    acfVerifyStatus: product.status || 'UNKNOWN',
+  };
+}
+
+function mapQrRequestStatus(status: string | undefined): BatchStatus {
+  switch ((status || '').toUpperCase()) {
+    case 'QR_BATCH_CREATED':
+    case 'APPROVED':
+      return 'APPROVED';
+    case 'REJECTED':
+    case 'VOIDED':
+    case 'REVOKED':
+      return 'REVOKED';
+    case 'PENDING_ADMIN_APPROVAL':
+    default:
+      return 'PENDING_APPROVAL';
+  }
+}
+
+function mapVerifyResult(response: BackendPublicVerifyResponse, token: string): VerifyResult {
+  const result = response.result;
+  const product = response.productSummary;
+  const seller = response.sellerSummary;
+
+  return {
+    valid: result === 'GENUINE',
+    token,
+    productName: product?.name || 'Sản phẩm chưa có thông tin công bố',
+    brand: product?.brand || '',
+    sku: product?.skuCode || 'N/A',
+    serial: product?.batchCode || token,
+    vendor: {
+      name: seller?.displayName || 'ACF/IVS',
+      verified: Boolean(seller?.verified),
+    },
+    issuedAt: null,
+    status: result === 'GENUINE' ? 'ACTIVE' : ['VOIDED', 'EXPIRED'].includes(result) ? 'REVOKED' : 'UNKNOWN',
+    scanCount: 0,
+    maxScans: 0,
+    suspicious: ['SUSPECT', 'INVALID'].includes(result),
+    suspiciousReason: response.warningMessage || response.supportAction || null,
+  };
+}
+
 // ─── API Methods ────────────────────────────────────────────────────
 
 export const acfmartApi = {
-  // Vendor / Profile
+  // Seller / Profile
   async getVendorProfile(): Promise<VendorProfile> {
-    const res = await fetchApi<{ data: VendorProfile }>('/vendor/profile');
-    return res.data;
+    const res = await fetchApi<BackendSeller | { data: BackendSeller }>('/sellers/me');
+    return mapVendorProfile(unwrapData(res));
   },
 
   // Products
   async getProducts(status = 'approved'): Promise<{ products: SellerProduct[]; total: number }> {
-    const res = await fetchApi<{ data: { products: SellerProduct[]; total: number } }>(
-      `/products?status=${encodeURIComponent(status)}`,
-    );
-    return res.data;
+    const res = await fetchApi<BackendProduct[] | { data: BackendProduct[] }>('/sellers/me/products');
+    const products = unwrapData(res).map(mapSellerProduct);
+    const wantedStatus = status.toUpperCase();
+    const filtered = wantedStatus === 'ALL'
+      ? products
+      : products.filter((product) => product.acfVerifyStatus.toUpperCase() === wantedStatus);
+    return { products: filtered, total: filtered.length };
   },
 
-  async getQRConfig(productId: string): Promise<QRConfig> {
-    const res = await fetchApi<{ data: QRConfig }>(`/qr/config/${encodeURIComponent(productId)}`);
-    return res.data;
+  async getQRConfig(_productId: string): Promise<QRConfig> {
+    featureUnavailable('cấu hình QR theo sản phẩm', '/v1/qr/config/:productId');
   },
 
   // Batch QR
   async createBatch(payload: {
     productId: string;
+    productBatchId?: string;
     templateId: string;
     quantity: number;
   }): Promise<QRBatch> {
-    const res = await fetchApi<{ data: QRBatch }>('/qr/batches', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    return res.data;
+    if (!payload.productBatchId) {
+      throw new FeatureUnavailableError(
+        'Tạo tem QR cần lô sản phẩm đã được backend ghi nhận trước khi gửi yêu cầu cấp QR.',
+        '/v1/sellers/me/products/:productId/qr-batches/request',
+      );
+    }
+
+    const res = await fetchApi<BackendQrBatchRequest | { data: BackendQrBatchRequest }>(
+      `/sellers/me/products/${encodeURIComponent(payload.productId)}/qr-batches/request`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          productBatchId: payload.productBatchId,
+          quantity: payload.quantity,
+        }),
+      },
+    );
+    const request = unwrapData(res);
+
+    if (request.allowed === false) {
+      throw new Error(`Backend chưa cho phép tạo QR: ${(request.reasons || ['UNKNOWN']).join(', ')}`);
+    }
+
+    const requestId = request.qrBatchRequestId || request.id;
+    if (!requestId) {
+      throw new Error('Backend không trả về mã yêu cầu tạo QR');
+    }
+
+    const timestamp = request.createdAt || new Date().toISOString();
+    return {
+      batchId: requestId,
+      productId: payload.productId,
+      productName: 'Yêu cầu tạo tem QR',
+      templateId: payload.templateId,
+      quantity: payload.quantity,
+      status: mapQrRequestStatus(request.status),
+      serialStart: 'N/A',
+      serialEnd: 'N/A',
+      createdAt: timestamp,
+      updatedAt: request.updatedAt || timestamp,
+      printedAt: null,
+      activatedAt: null,
+      revokedAt: null,
+      revokeReason: null,
+    };
   },
 
-  async listBatches(params?: { status?: BatchStatus; page?: number; limit?: number }): Promise<{ batches: QRBatch[]; total: number }> {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set('status', params.status);
-    if (params?.page) qs.set('page', String(params.page));
-    if (params?.limit) qs.set('limit', String(params.limit));
-    const query = qs.toString() ? `?${qs}` : '';
-    const res = await fetchApi<{ data: { batches: QRBatch[]; total: number } }>(`/qr/batches${query}`);
-    return res.data;
+  async listBatches(_params?: { status?: BatchStatus; page?: number; limit?: number }): Promise<{ batches: QRBatch[]; total: number }> {
+    featureUnavailable('danh sách batch QR của seller', '/v1/sellers/me/qr-batches');
   },
 
-  async getBatch(batchId: string): Promise<QRBatch> {
-    const res = await fetchApi<{ data: QRBatch }>(`/qr/batches/${encodeURIComponent(batchId)}`);
-    return res.data;
+  async getBatch(_batchId: string): Promise<QRBatch> {
+    featureUnavailable('chi tiết batch QR của seller', '/v1/sellers/me/qr-batches/:id');
   },
 
-  async updateBatchStatus(batchId: string, status: BatchStatus, reason?: string): Promise<QRBatch> {
-    const res = await fetchApi<{ data: QRBatch }>(`/qr/batches/${encodeURIComponent(batchId)}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, reason }),
-    });
-    return res.data;
+  async updateBatchStatus(_batchId: string, _status: BatchStatus, _reason?: string): Promise<QRBatch> {
+    featureUnavailable('cập nhật trạng thái batch QR từ seller', '/v1/sellers/me/qr-batches/:id/status');
   },
 
-  getPrintFileUrl(batchId: string, format: 'pdf' | 'zpl' = 'pdf'): string {
-    return `${API_BASE}/qr/batches/${encodeURIComponent(batchId)}/print-file?format=${format}`;
+  getPrintFileUrl(_batchId: string, _format: 'pdf' | 'zpl' = 'pdf'): string {
+    featureUnavailable('tải file in PDF/ZPL từ batch QR seller', '/v1/sellers/me/qr-batches/:id/print-file');
   },
 
   // Dashboard
   async getDashboardStats(): Promise<DashboardStats> {
-    const res = await fetchApi<{ data: DashboardStats }>('/qr/dashboard');
-    return res.data;
+    featureUnavailable('dashboard/stats cho seller', '/v1/sellers/me/dashboard');
   },
 
   // Label templates
   async getTemplates(): Promise<LabelTemplate[]> {
-    const res = await fetchApi<{ data: LabelTemplate[] }>('/qr/templates');
-    return res.data;
+    featureUnavailable('danh sách mẫu tem cho seller', '/v1/sellers/me/print-templates');
   },
 
   // Public verify (no auth)
   async verifyToken(token: string): Promise<VerifyResult> {
-    const res = await fetchPublic<{ data: VerifyResult }>(`/qr/verify/${encodeURIComponent(token)}`);
-    return res.data;
+    const res = await fetchPublic<BackendPublicVerifyResponse | { data: BackendPublicVerifyResponse }>(
+      `/verify/${encodeURIComponent(token)}`,
+    );
+    return mapVerifyResult(unwrapData(res), token);
   },
 
   // Verification history
-  async getVerificationHistory(params?: { page?: number; limit?: number }): Promise<{ logs: VerificationLog[]; total: number }> {
-    const qs = new URLSearchParams();
-    if (params?.page) qs.set('page', String(params.page));
-    if (params?.limit) qs.set('limit', String(params.limit));
-    const query = qs.toString() ? `?${qs}` : '';
-    const res = await fetchApi<{ data: { logs: VerificationLog[]; total: number } }>(`/qr/verification-logs${query}`);
-    return res.data;
+  async getVerificationHistory(_params?: { page?: number; limit?: number }): Promise<{ logs: VerificationLog[]; total: number }> {
+    featureUnavailable('lịch sử xác minh của seller', '/v1/sellers/me/verification-logs');
   },
 
   // Suspicious alerts
-  async getSuspiciousAlerts(params?: { resolved?: boolean; page?: number; limit?: number }): Promise<{ alerts: SuspiciousAlert[]; total: number }> {
-    const qs = new URLSearchParams();
-    if (params?.resolved !== undefined) qs.set('resolved', String(params.resolved));
-    if (params?.page) qs.set('page', String(params.page));
-    if (params?.limit) qs.set('limit', String(params.limit));
-    const query = qs.toString() ? `?${qs}` : '';
-    const res = await fetchApi<{ data: { alerts: SuspiciousAlert[]; total: number } }>(`/qr/suspicious-alerts${query}`);
-    return res.data;
+  async getSuspiciousAlerts(_params?: { resolved?: boolean; page?: number; limit?: number }): Promise<{ alerts: SuspiciousAlert[]; total: number }> {
+    featureUnavailable('cảnh báo nghi vấn của seller', '/v1/sellers/me/suspicious-alerts');
   },
 
-  async resolveAlert(alertId: string): Promise<void> {
-    await fetchApi(`/qr/suspicious-alerts/${encodeURIComponent(alertId)}/resolve`, {
-      method: 'PATCH',
-    });
+  async resolveAlert(_alertId: string): Promise<void> {
+    featureUnavailable('xử lý cảnh báo nghi vấn của seller', '/v1/sellers/me/suspicious-alerts/:id/resolve');
   },
 
   // Printer profiles
   async getPrinterProfile(): Promise<PrinterProfile | null> {
-    try {
-      const res = await fetchApi<{ data: PrinterProfile }>('/qr/printer-profile');
-      return res.data;
-    } catch {
-      return null;
-    }
+    featureUnavailable('cấu hình máy in theo seller', '/v1/sellers/me/printer-profile');
   },
 
-  async savePrinterProfile(profile: Omit<PrinterProfile, 'profileId' | 'shopId'>): Promise<PrinterProfile> {
-    const res = await fetchApi<{ data: PrinterProfile }>('/qr/printer-profile', {
-      method: 'PUT',
-      body: JSON.stringify(profile),
-    });
-    return res.data;
+  async savePrinterProfile(_profile: Omit<PrinterProfile, 'profileId' | 'shopId'>): Promise<PrinterProfile> {
+    featureUnavailable('lưu cấu hình máy in theo seller', '/v1/sellers/me/printer-profile');
   },
 };
