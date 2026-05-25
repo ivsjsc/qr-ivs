@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import {
   ShieldCheck,
@@ -25,18 +25,29 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  const applyEnterpriseData = (data?: { items?: AdminQrEnterprise[]; total?: number }) => {
+    const items = Array.isArray(data?.items) ? data.items : [];
+    setEnterprises(items);
+    setTotalEnterprises(Number.isFinite(data?.total) ? Number(data?.total) : items.length);
+  };
+
   const loadDashboard = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [dashboardData, enterpriseData] = await Promise.all([
-        acfmartApi.getAdminQrDashboard(),
-        acfmartApi.listAdminQrEnterprises({ limit: 10, sort: 'updatedAt', direction: 'desc' }),
-      ]);
+      const dashboardData = await acfmartApi.getAdminQrDashboard();
       setDashboard(dashboardData);
-      setEnterprises(enterpriseData.items);
-      setTotalEnterprises(enterpriseData.total);
+
+      try {
+        const enterpriseData = await acfmartApi.listAdminQrEnterprises({ limit: 10, sort: 'updatedAt', direction: 'desc' });
+        applyEnterpriseData(enterpriseData);
+      } catch (err) {
+        applyEnterpriseData();
+        setError(toConsoleError(err));
+      }
     } catch (err) {
+      setDashboard(null);
+      applyEnterpriseData();
       setError(toConsoleError(err));
     } finally {
       setLoading(false);
@@ -57,9 +68,9 @@ export default function AdminDashboard() {
           sort: 'updatedAt',
           direction: 'desc',
         });
-        setEnterprises(enterpriseData.items);
-        setTotalEnterprises(enterpriseData.total);
+        applyEnterpriseData(enterpriseData);
       } catch (err) {
+        applyEnterpriseData();
         setError(toConsoleError(err));
       } finally {
         setTableLoading(false);
@@ -76,6 +87,7 @@ export default function AdminDashboard() {
     })),
     [dashboard],
   );
+  const monthlyActivity = dashboard?.monthlyActivity ?? [];
 
   const handleExport = async () => {
     setExporting(true);
@@ -175,46 +187,34 @@ export default function AdminDashboard() {
           <h2 className="text-[12px] sm:text-[15px] font-bold text-[#0a192f] mb-3 sm:mb-6 uppercase tracking-wider border-b border-slate-100 pb-2 sm:pb-4">
             Hoạt động 6 tháng
           </h2>
-          <div className="h-[250px] sm:h-[320px] w-full">
-            {dashboard?.monthlyActivity?.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dashboard.monthlyActivity} margin={{ top: 5, right: 20, left: 5, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                  <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10, fontWeight: 500 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10 }} />
-                  <Tooltip contentStyle={{ borderRadius: '10px', border: '1px solid #e5e7eb' }} />
-                  <Legend iconType="circle" wrapperStyle={{ paddingTop: '16px', fontSize: '11px', fontWeight: 500 }} />
-                  <Bar name="Mã đã cấp" dataKey="issued" fill="#0a192f" radius={[4, 4, 0, 0]} />
-                  <Bar name="Lượt xác minh" dataKey="verified" fill="#0f766e" radius={[4, 4, 0, 0]} />
-                  <Bar name="Nghi vấn" dataKey="flagged" fill="#dc2626" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <EmptyChart />
-            )}
-          </div>
+          <ChartFrame hasData={monthlyActivity.length > 0}>
+            <BarChart data={monthlyActivity} margin={{ top: 5, right: 20, left: 5, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10, fontWeight: 500 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 10 }} />
+              <Tooltip contentStyle={{ borderRadius: '10px', border: '1px solid #e5e7eb' }} />
+              <Legend iconType="circle" wrapperStyle={{ paddingTop: '16px', fontSize: '11px', fontWeight: 500 }} />
+              <Bar name="Mã đã cấp" dataKey="issued" fill="#0a192f" radius={[4, 4, 0, 0]} />
+              <Bar name="Lượt xác minh" dataKey="verified" fill="#0f766e" radius={[4, 4, 0, 0]} />
+              <Bar name="Nghi vấn" dataKey="flagged" fill="#dc2626" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ChartFrame>
         </div>
 
         <div className="bg-white p-3 sm:p-6 rounded-xl shadow-sm border border-gray-100">
           <h2 className="text-[12px] sm:text-[15px] font-bold text-[#0a192f] mb-3 sm:mb-6 uppercase tracking-wider border-b border-slate-100 pb-2 sm:pb-4">
             Trạng thái doanh nghiệp
           </h2>
-          <div className="h-[250px] sm:h-[320px] w-full">
-            {enterpriseStatusData.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={enterpriseStatusData} cx="50%" cy="50%" labelLine={false} outerRadius={82} dataKey="value" label={({ name, value }) => `${name}: ${value}`}>
-                    {enterpriseStatusData.map((entry, index) => (
-                      <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={{ borderRadius: '10px', border: '1px solid #e5e7eb' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <EmptyChart />
-            )}
-          </div>
+          <ChartFrame hasData={enterpriseStatusData.length > 0}>
+            <PieChart>
+              <Pie data={enterpriseStatusData} cx="50%" cy="50%" labelLine={false} outerRadius={82} dataKey="value" label={({ name, value }) => `${name}: ${value}`}>
+                {enterpriseStatusData.map((entry, index) => (
+                  <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+              <Tooltip contentStyle={{ borderRadius: '10px', border: '1px solid #e5e7eb' }} />
+            </PieChart>
+          </ChartFrame>
         </div>
       </div>
 
@@ -261,9 +261,9 @@ export default function AdminDashboard() {
                       <div className="text-xs sm:text-sm text-slate-500">{enterprise.id}</div>
                     </td>
                     <td className="py-3 px-2 sm:px-4 font-bold text-slate-700">{enterprise.code || '-'}</td>
-                    <td className="py-3 px-2 sm:px-4 font-bold text-slate-700">{enterprise.totalQrCodes.toLocaleString()}</td>
-                    <td className="py-3 px-2 sm:px-4 font-bold text-green-700">{enterprise.totalVerifications.toLocaleString()}</td>
-                    <td className="py-3 px-2 sm:px-4 font-bold text-[#da251d]">{enterprise.suspiciousCount.toLocaleString()}</td>
+                    <td className="py-3 px-2 sm:px-4 font-bold text-slate-700">{formatCount(enterprise.totalQrCodes)}</td>
+                    <td className="py-3 px-2 sm:px-4 font-bold text-green-700">{formatCount(enterprise.totalVerifications)}</td>
+                    <td className="py-3 px-2 sm:px-4 font-bold text-[#da251d]">{formatCount(enterprise.suspiciousCount)}</td>
                     <td className="py-3 px-2 sm:px-4">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
                         {formatStatus(enterprise.status)}
@@ -288,6 +288,44 @@ export default function AdminDashboard() {
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ChartFrame({ hasData, children }: { hasData: boolean; children: React.ReactElement }) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+
+    const updateSize = () => {
+      const rect = frame.getBoundingClientRect();
+      setIsReady(rect.width > 0 && rect.height > 0);
+    };
+
+    updateSize();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
+    }
+
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={frameRef} className="h-[250px] sm:h-[320px] min-h-[250px] min-w-0 w-full">
+      {hasData && isReady ? (
+        <ResponsiveContainer width="100%" height="100%">
+          {children}
+        </ResponsiveContainer>
+      ) : (
+        <EmptyChart />
+      )}
     </div>
   );
 }
@@ -352,13 +390,18 @@ function formatAlertDelta(value: number | null | undefined): string | null {
   return `${value > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(value)}% trong 7 ngày`;
 }
 
-function formatStatus(status: string): string {
-  const normalized = status.toUpperCase();
+function formatCount(value: number | null | undefined): string {
+  return (Number.isFinite(value) ? Number(value) : 0).toLocaleString();
+}
+
+function formatStatus(status: string | null | undefined): string {
+  const safeStatus = status || 'UNKNOWN';
+  const normalized = safeStatus.toUpperCase();
   if (normalized === 'ACTIVE') return 'Hoạt động';
   if (normalized === 'SUSPENDED') return 'Tạm khóa';
   if (normalized === 'PENDING') return 'Chờ duyệt';
   if (normalized === 'REJECTED') return 'Từ chối';
-  return status;
+  return safeStatus;
 }
 
 function toConsoleError(error: unknown): string {

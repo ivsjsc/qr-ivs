@@ -86,6 +86,51 @@ function unwrapData<T>(value: T | { data: T }): T {
   return value && typeof value === 'object' && 'data' in value ? (value as { data: T }).data : value as T;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function readString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+function readNumber(value: unknown, fallback = 0): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function readArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
+function mapPaginated<T>(value: unknown, mapper: (item: unknown) => T): BackendPaginated<T> {
+  const source = unwrapData(value);
+
+  if (Array.isArray(source)) {
+    const items = source.map(mapper);
+    return {
+      items,
+      page: 1,
+      limit: items.length,
+      total: items.length,
+    };
+  }
+
+  const record = isRecord(source) ? source : {};
+  const items = readArray<unknown>(record.items).map(mapper);
+
+  return {
+    items,
+    page: readNumber(record.page, 1),
+    limit: readNumber(record.limit, items.length),
+    total: readNumber(record.total, items.length),
+  };
+}
+
 function toQueryString(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams();
 
@@ -727,6 +772,79 @@ function mapPrinterProfile(response: BackendPrinterProfileResponse): PrinterProf
   };
 }
 
+function mapAdminQrDashboard(response: unknown): AdminQrDashboard {
+  const source = unwrapData(response);
+  const record = isRecord(source) ? source : {};
+
+  const monthlyActivity = readArray<unknown>(record.monthlyActivity).map((item) => {
+    const activity = isRecord(item) ? item : {};
+    return {
+      month: readString(activity.month, ''),
+      issued: readNumber(activity.issued),
+      verified: readNumber(activity.verified),
+      flagged: readNumber(activity.flagged),
+    };
+  });
+
+  const enterpriseStatus = readArray<unknown>(record.enterpriseStatus).map((item) => {
+    const status = isRecord(item) ? item : {};
+    return {
+      status: readString(status.status, 'UNKNOWN'),
+      count: readNumber(status.count),
+    };
+  });
+
+  return {
+    totalEnterprises: readNumber(record.totalEnterprises),
+    totalQrCodesIssued: readNumber(record.totalQrCodesIssued),
+    totalVerifications: readNumber(record.totalVerifications),
+    suspiciousAlerts: readNumber(record.suspiciousAlerts),
+    alertDeltaPercent: record.alertDeltaPercent === null || record.alertDeltaPercent === undefined
+      ? null
+      : readNumber(record.alertDeltaPercent),
+    monthlyActivity,
+    enterpriseStatus,
+  };
+}
+
+function mapAdminQrEnterprise(value: unknown): AdminQrEnterprise {
+  const source = isRecord(value) ? value : {};
+  const id = readString(source.id)
+    || readString(source.enterpriseId)
+    || readString(source.sellerId)
+    || readString(source.code, 'unknown');
+
+  return {
+    id,
+    code: readOptionalString(source.code),
+    name: readString(source.name)
+      || readString(source.displayName)
+      || readString(source.legalName)
+      || id,
+    totalQrCodes: readNumber(source.totalQrCodes ?? source.totalQrCodesIssued),
+    totalVerifications: readNumber(source.totalVerifications),
+    suspiciousCount: readNumber(source.suspiciousCount ?? source.suspiciousAlerts),
+    status: readString(source.status, 'UNKNOWN'),
+    createdAt: readOptionalString(source.createdAt),
+    updatedAt: readOptionalString(source.updatedAt),
+  };
+}
+
+function mapAdminQrExportMetadata(response: unknown): AdminQrExportMetadata {
+  const source = unwrapData(response);
+  const record = isRecord(source) ? source : {};
+
+  return {
+    exportId: readString(record.exportId, 'admin-qr-export'),
+    format: readString(record.format, 'json'),
+    generatedAt: readOptionalString(record.generatedAt),
+    notImplemented: Boolean(record.notImplemented),
+    downloadUrl: readString(record.downloadUrl, '') || null,
+    scope: readString(record.scope, 'admin-qr'),
+    message: readOptionalString(record.message),
+  };
+}
+
 // ─── API Methods ────────────────────────────────────────────────────
 
 export const acfmartApi = {
@@ -915,7 +1033,8 @@ export const acfmartApi = {
 
   // Admin QRVerified console
   async getAdminQrDashboard(): Promise<AdminQrDashboard> {
-    return fetchApi<AdminQrDashboard>('/admin/qr/dashboard');
+    const res = await fetchApi<unknown>('/admin/qr/dashboard');
+    return mapAdminQrDashboard(res);
   },
 
   async listAdminQrEnterprises(params?: {
@@ -926,7 +1045,7 @@ export const acfmartApi = {
     sort?: string;
     direction?: 'asc' | 'desc';
   }): Promise<BackendPaginated<AdminQrEnterprise>> {
-    return fetchApi<BackendPaginated<AdminQrEnterprise>>(
+    const res = await fetchApi<unknown>(
       `/admin/qr/enterprises${toQueryString({
         search: params?.search,
         status: params?.status,
@@ -936,9 +1055,11 @@ export const acfmartApi = {
         direction: params?.direction,
       })}`,
     );
+    return mapPaginated(res, mapAdminQrEnterprise);
   },
 
   async exportAdminQrSummary(): Promise<AdminQrExportMetadata> {
-    return fetchApi<AdminQrExportMetadata>('/admin/qr/export');
+    const res = await fetchApi<unknown>('/admin/qr/export');
+    return mapAdminQrExportMetadata(res);
   },
 };
