@@ -12,6 +12,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<PublicLanding />} />
+        <Route path="/scan" element={<PublicLanding autoScan />} />
         <Route path="/verify/:token" element={<PublicVerify />} />
         <Route path="/console/*" element={<App />} />
         <Route path="/login" element={<App />} />

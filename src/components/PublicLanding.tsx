@@ -1,18 +1,24 @@
 import React, { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowRight, Lock, ScanLine, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Camera, Lock, ScanLine, ShieldCheck } from 'lucide-react';
+import QrScanModal from './QrScanModal';
 
-export default function PublicLanding() {
+export default function PublicLanding({ autoScan = false }: { autoScan?: boolean }) {
   const [token, setToken] = useState('');
+  const [scanOpen, setScanOpen] = useState(autoScan);
   const navigate = useNavigate();
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const normalized = token.trim();
+  const goToVerify = (value: string) => {
+    const normalized = value.trim();
     if (normalized) {
       navigate(`/verify/${encodeURIComponent(normalized)}`);
     }
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    goToVerify(token);
   };
 
   return (
@@ -73,6 +79,21 @@ export default function PublicLanding() {
                 <ArrowRight size={16} className="ml-2" />
               </button>
             </div>
+
+            <div className="mt-3 flex items-center gap-3">
+              <span className="h-px flex-1 bg-slate-200" />
+              <span className="text-[11px] font-bold text-slate-400 uppercase">hoặc</span>
+              <span className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setScanOpen(true)}
+              className="mt-3 w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border-2 border-[#da251d] text-[#da251d] text-sm font-black hover:bg-red-50 transition-colors"
+            >
+              <Camera size={18} />
+              Quét mã QR bằng camera
+            </button>
           </form>
         </div>
 
@@ -87,6 +108,15 @@ export default function PublicLanding() {
           <div className="mx-auto w-fit border-4 border-[#da251d] rounded-xl p-3 bg-white">
             <QRCodeSVG value="https://qr.acfmart.vn/verify/SAMPLE" size={180} level="H" />
           </div>
+          <button
+            type="button"
+            onClick={() => setScanOpen(true)}
+            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#da251d] text-white text-sm font-black"
+          >
+            <Camera size={16} />
+            Mở camera quét tem
+          </button>
+
           <div className="mt-5 grid grid-cols-3 gap-2 text-center">
             <StatusPill label="Public" value="/verify/:token" />
             <StatusPill label="Console" value="OWNER/ADMIN" />
@@ -94,6 +124,15 @@ export default function PublicLanding() {
           </div>
         </div>
       </section>
+
+      <QrScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onDetected={(detected) => {
+          setScanOpen(false);
+          goToVerify(detected);
+        }}
+      />
     </main>
   );
 }

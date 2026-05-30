@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { acfmartApi, type VerifyResult } from '../lib/acfmartApi';
 import { ShieldCheck, ShieldAlert, Loader2, CheckCircle2, XCircle, AlertTriangle, PhoneCall, Calendar, MapPin, Package } from 'lucide-react';
 
@@ -41,6 +41,12 @@ export default function PublicVerify() {
           </div>
           <h1 className="text-xl font-black text-[#0a192f] uppercase mb-2">Không Thể Xác Minh</h1>
           <p className="text-sm text-slate-600 mb-6">{error || 'Mã QR không tồn tại hoặc đã hết hiệu lực'}</p>
+          <Link
+            to="/scan"
+            className="mb-4 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border-2 border-[#da251d] text-[#da251d] text-sm font-black"
+          >
+            Quét mã khác
+          </Link>
           <div className="bg-red-50 border border-red-100 rounded-xl p-4">
             <p className="text-xs font-bold text-[#da251d] uppercase mb-1">Nghi ngờ hàng giả?</p>
             <p className="text-xs text-slate-600">Liên hệ Tổng đài ACF để được hỗ trợ</p>
