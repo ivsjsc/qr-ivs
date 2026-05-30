@@ -20,6 +20,8 @@ venv/
 .env
 .env.local
 .env.*
+# Commit production API config (public, no secrets) so deploys always use the live API.
+!.env.production
 .python-version
 pip-log.txt
 pip-delete-this-directory.txt
