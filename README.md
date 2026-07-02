@@ -1,61 +1,214 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# QRVerified by IVS — QR Verification Platform
 
-# Run and deploy your AI Studio app
+**QRVerified by IVS** is a QR verification and product trust platform developed by **IVS JSC — Integrate Vision Synergy**.
 
-This contains everything you need to run your app locally.
+The application supports public product verification, QR scan workflows, admin console access, dashboard metrics, and integration with the IVS Trust Platform API.
 
-View your app in AI Studio: https://ai.studio/apps/3b7b2106-050c-4d99-9d11-45c44679a42d
+This repository is published as a public technical portfolio to demonstrate IVS JSC’s engineering direction for product verification, trusted commerce, and operational trust infrastructure.
 
-## Run Locally
+---
 
-**Prerequisites:**  Node.js
+## Product Positioning
 
+QRVerified by IVS is designed as a verification layer for trusted commerce workflows.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+The product direction focuses on:
 
-## New Features: Batch QR Code Generation & Printer Integration
+- Public QR verification
+- Product and seller trust display
+- QR scan result handling
+- Suspicious or invalid QR result display
+- Admin dashboard for verification operations
+- Integration with ACFMart.vn and IVS Trust Platform
 
-This application now includes powerful new features for generating and printing QR codes at scale:
+---
 
-### 🔹 Batch QR Code Generation
-Each QR code contains a unique identifier (serial number, UUID, or URL with parameters) but all point to the same product. Example:
+## Public URLs
+
+| Environment | URL |
+|---|---|
+| Primary domain | https://qr.acfmart.vn |
+| Firebase hosting | https://qrverifiedbyivs.web.app |
+
+---
+
+## Core Features
+
+### Public Verification
+
+- Public landing page for QR verification
+- Manual public code entry
+- Camera-based QR scan flow
+- `/verify/:token` verification route
+- Product, seller, serial, scan-count and status display
+- Safe handling for invalid, revoked, suspicious or unavailable QR records
+
+### Admin Console
+
+- `/console` protected admin area
+- Firebase-authenticated access
+- OWNER / ADMIN role gate
+- Dashboard data loaded from IVS Trust Platform API
+- Enterprise / seller listing
+- Verification activity charts
+- Suspicious alert summary
+- JSON export workflow
+
+### Trust Workflow
+
+- Product verification result states
+- Seller verification indicators
+- Scan-count visibility
+- Suspicious activity messaging
+- ACFMart / IVS Trust Platform integration direction
+
+---
+
+## Main Routes
+
+| Route | Purpose |
+|---|---|
+| `/` | Public verification landing page |
+| `/scan` | Public landing page with camera scanner opened |
+| `/verify/:token` | Public QR verification result page |
+| `/console/*` | Protected QRVerified Console |
+| `/login` | Console login flow |
+
+---
+
+## Architecture
+
+| Layer | Implementation / Direction |
+|---|---|
+| Frontend | Vite, React, TypeScript |
+| Routing | React Router |
+| UI | Tailwind CSS, Lucide React, motion-ready UI |
+| QR | `qrcode.react`, `html5-qrcode` |
+| Data | Firebase SDK, IVS Trust Platform API client |
+| Charts | Recharts |
+| Auth | Firebase Authentication + role-based console gate |
+| Deployment | Firebase Hosting |
+
+---
+
+## Technology Stack
+
+- React
+- TypeScript
+- Vite
+- Firebase SDK
+- React Router
+- Tailwind CSS
+- Lucide React
+- Recharts
+- qrcode.react
+- html5-qrcode
+- Express-ready tooling
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js
+- npm
+- Firebase project/configuration for authenticated console workflows
+- IVS Trust Platform API endpoint for production-like verification workflows
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/ivsjsc/qr-ivs.git
+cd qr-ivs
 ```
-https://domain.com/sp-abc?serial=001
-https://domain.com/sp-abc?serial=002
-https://domain.com/sp-abc?serial=003
-...
+
+### 2. Install dependencies
+
+```bash
+npm install
 ```
 
-When scanned, all codes lead to the same product page, but the system recognizes and tracks each unique serial number separately.
+### 3. Run development server
 
-### 🔹 Batch Creation Process
-1. **Prepare Data**: Excel/CSV file containing sequential numbers (001, 002, 003...)
-2. **Use Batch QR Generator**: Integrated tool creates multiple QR codes with unique serials
-3. **Export Options**: Save as PNG, SVG, PDF formats with appropriate error correction levels
+```bash
+npm run dev
+```
 
-### 🔹 Printer Integration
-The system supports various types of label printers:
-- Thermal printers (Zebra, Godex, TSC, Xprinter)
-- Direct thermal and thermal transfer printing
-- Support for standard printer languages (ZPL, TSPL, CPCL, ESC/POS)
-- Network connectivity (USB, Wi-Fi, Bluetooth, Ethernet)
+### 4. Build for production
 
-### 🔹 Supported Printer Parameters
-- **Resolution**: 203 DPI (standard), 300 DPI (high quality), 600 DPI (precision)
-- **Media Types**: Roll labels, cut labels, black mark detection
-- **QR Code Quality**: High error correction for reliable scanning
+```bash
+npm run build
+```
 
-### 🔹 How to Use
-1. Navigate to the "QR Batch Generation" tab in the application
-2. Configure your base URL and serial numbering scheme
-3. Generate your batch of unique QR codes
-4. Go to the "Printer Integration" tab to configure your label printer
-5. Send your QR codes directly to the printer for immediate production
+### 5. Preview production build
 
-These new features enable efficient mass production of uniquely identifiable QR codes with full printer integration support.
+```bash
+npm run preview
+```
+
+### 6. Type-check / lint
+
+```bash
+npm run lint
+```
+
+---
+
+## Environment Configuration
+
+Create local environment files as required by the application.
+
+Common configuration areas:
+
+- Public API base URL
+- Firebase client configuration
+- Optional AI or support-service configuration, where enabled
+
+Do not commit production configuration, service credentials, private operational files, or customer data.
+
+---
+
+## Production Notes
+
+The production deployment direction is Firebase Hosting with the public domain `qr.acfmart.vn` and API integration through the IVS Trust Platform API.
+
+The public verification flow is designed to remain accessible without login, while the console is restricted to authenticated OWNER / ADMIN users.
+
+---
+
+## Repository Structure
+
+```txt
+qr-ivs/
+├── src/
+│   ├── components/       # Public landing, verification, console and UI components
+│   ├── hooks/            # Auth/user data hooks
+│   ├── lib/              # API and Firebase integration
+│   ├── App.tsx           # Protected console app shell
+│   └── main.tsx          # Public and console route registration
+├── firebase.json         # Firebase Hosting configuration
+├── package.json          # Scripts and dependencies
+└── README.md
+```
+
+---
+
+## Related Repository
+
+- **ACFMart.vn:** https://github.com/ivsjsc/acfmart.vn
+
+---
+
+## Maintainer
+
+**IVS JSC — Integrate Vision Synergy**  
+Product and technical direction: **Nguyễn Minh Triết**
+
+---
+
+## Copyright
+
+Copyright © IVS JSC. All rights reserved.
+
+This repository is shared for portfolio, demonstration, and technical reference purposes only.
