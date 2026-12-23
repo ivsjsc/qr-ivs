@@ -1,0 +1,19 @@
+{
+  "name": "ivs-qr-verification-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only client for the public IVS QR verification endpoint.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
