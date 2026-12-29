@@ -1,5 +1,9 @@
 # QRVerified by IVS — QR Verification Platform
 
+[Explore IVS projects](PORTFOLIO.md) · [Verification client tests](packages/qr-verification-client/test/verify.test.js)
+
+A scan starts with a customer asking whether a label can be trusted. Review the client tests to see how verification responses are handled. A readable code alone does not establish product authenticity.
+
 **QRVerified by IVS** is a QR verification and product trust platform developed by **IVS JSC — Integrate Vision Synergy**.
 
 The application supports public product verification, QR scan workflows, admin console access, dashboard metrics, and integration with the IVS Trust Platform API.
